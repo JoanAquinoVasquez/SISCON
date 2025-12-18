@@ -14,7 +14,7 @@ return new class extends Migration {
             $table->id();
             $table->foreignId('grado_id')->constrained('grados')->onDelete('cascade');
             $table->string('nombre');
-            $table->string('periodo'); // Ej: 2024-I, 2025-II
+            $table->string('periodo')->nullable(); // Ej: "2024-I", "2024-II", "2025-I"
             $table->text('descripcion')->nullable();
             $table->timestamps();
             $table->softDeletes();

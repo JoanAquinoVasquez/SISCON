@@ -67,12 +67,14 @@ class ReporteProgramaSheet implements FromArray, WithStyles, WithTitle, WithEven
             ? ' - PERIODO ' . $this->periodo 
             : ' - TODOS LOS PERIODOS';
         $programaNombre = mb_strtoupper($gradoNombre . ' EN ' . $this->programa->nombre . $periodoSuffix, 'UTF-8');
-        $this->rows[] = [$programaNombre, '', '', '', '', '', '', ''];
+        $this->rows[] = [$programaNombre, '', '', '', '', '', '', '', '', ''];
 
         // Header row
         $this->rows[] = [
             'SEMESTRE',
+            'PERIODO',
             'CURSO',
+            'TIPO DE CURSO',
             'DOCENTE',
             'TOTAL HORAS',
             'LUGAR DE PROCEDENCIA',
@@ -84,11 +86,12 @@ class ReporteProgramaSheet implements FromArray, WithStyles, WithTitle, WithEven
         // Populate rows
         foreach ($semestres as $semestre) {
             $semestreNum = $semestre->numero_semestre;
-            $semestreLabel = $semestreNum > 0 ? $semestreNum . '°' : 'S/N';
+            $semestreLabel = $semestre->nombre ? $semestre->nombre : ($semestreNum > 0 ? $semestreNum . '° Semestre' : 'S/N');
             $isFirstInSemestre = true;
 
-            foreach ($semestre->cursos as $curso) {
+            foreach ($semestres_cursos = $semestre->cursos as $curso) {
                 $cursoPagos = $pagosGrouped->get($curso->id);
+                $tipoCursoLabel = ($curso->tipo === 'dirigido') ? 'Dirigido' : 'Regular';
 
                 if ($cursoPagos && $cursoPagos->count() > 0) {
                     // One or more teacher payments for this course
@@ -108,9 +111,13 @@ class ReporteProgramaSheet implements FromArray, WithStyles, WithTitle, WithEven
                         $esInterno = $pago->docente && in_array($pago->docente->tipo_docente, ['interno', 'interno_enfermeria']);
                         $essalud = $esInterno ? round($montoTotal * 0.09, 2) : '';
 
+                        $periodoFila = $pago->periodo ?? $this->programa->periodo ?? '-';
+
                         $this->rows[] = [
                             $isFirstInSemestre ? $semestreLabel : '',
+                            $periodoFila,
                             $curso->nombre,
+                            $tipoCursoLabel,
                             $docenteNombre,
                             $totalHoras,
                             '', // Lugar de procedencia - blank
@@ -123,10 +130,13 @@ class ReporteProgramaSheet implements FromArray, WithStyles, WithTitle, WithEven
                         $isFirstInSemestre = false;
                     }
                 } else {
+                    $periodoFila = $this->programa->periodo ?? '-';
                     // No payments for this course, but we still list the course
                     $this->rows[] = [
                         $isFirstInSemestre ? $semestreLabel : '',
+                        $periodoFila,
                         $curso->nombre,
+                        $tipoCursoLabel,
                         '', // No docente
                         '', // No hours
                         '', // Lugar de procedencia - blank
@@ -153,12 +163,16 @@ class ReporteProgramaSheet implements FromArray, WithStyles, WithTitle, WithEven
                 '',
                 '',
                 '',
-                "=SUM(G{$dataStartRow}:G{$dataEndRow})",
-                "=SUM(H{$dataStartRow}:H{$dataEndRow})",
+                '',
+                '',
+                "=SUM(I{$dataStartRow}:I{$dataEndRow})",
+                "=SUM(J{$dataStartRow}:J{$dataEndRow})",
             ];
         } else {
             $this->rows[] = [
                 'TOTAL A PAGAR',
+                '',
+                '',
                 '',
                 '',
                 '',
@@ -185,14 +199,16 @@ class ReporteProgramaSheet implements FromArray, WithStyles, WithTitle, WithEven
     public function columnWidths(): array
     {
         return [
-            'A' => 14,  // SEMESTRE
-            'B' => 35,  // CURSO
-            'C' => 40,  // DOCENTE
-            'D' => 14,  // TOTAL HORAS
-            'E' => 22,  // LUGAR DE PROCEDENCIA
-            'F' => 14,  // COSTO HORA
-            'G' => 16,  // MONTO TOTAL
-            'H' => 14,  // ESSALUD 9%
+            'A' => 16,  // SEMESTRE
+            'B' => 14,  // PERIODO
+            'C' => 35,  // CURSO
+            'D' => 16,  // TIPO DE CURSO
+            'E' => 40,  // DOCENTE
+            'F' => 14,  // TOTAL HORAS
+            'G' => 22,  // LUGAR DE PROCEDENCIA
+            'H' => 14,  // COSTO HORA
+            'I' => 16,  // MONTO TOTAL
+            'J' => 14,  // ESSALUD 9%
         ];
     }
 
@@ -207,7 +223,7 @@ class ReporteProgramaSheet implements FromArray, WithStyles, WithTitle, WithEven
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet;
                 $highestRow = $sheet->getHighestRow();
-                $lastCol = 'H';
+                $lastCol = 'J';
 
                 // === TITLE ROW (Row 1) ===
                 $sheet->mergeCells("A1:{$lastCol}1");
@@ -272,17 +288,18 @@ class ReporteProgramaSheet implements FromArray, WithStyles, WithTitle, WithEven
                         ]);
 
                         // Center specific columns
-                        $sheet->getStyle("A3:A{$dataEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                        $sheet->getStyle("A3:B{$dataEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                         $sheet->getStyle("D3:D{$dataEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                        $sheet->getStyle("F3:F{$dataEnd}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                         
                         // Currency format for COSTO HORA, MONTO TOTAL, ESSALUD
                         $currencyFormat = '"S/." #,##0.00';
-                        $sheet->getStyle("F3:F{$dataEnd}")->getNumberFormat()->setFormatCode($currencyFormat);
-                        $sheet->getStyle("G3:G{$dataEnd}")->getNumberFormat()->setFormatCode($currencyFormat);
                         $sheet->getStyle("H3:H{$dataEnd}")->getNumberFormat()->setFormatCode($currencyFormat);
+                        $sheet->getStyle("I3:I{$dataEnd}")->getNumberFormat()->setFormatCode($currencyFormat);
+                        $sheet->getStyle("J3:J{$dataEnd}")->getNumberFormat()->setFormatCode($currencyFormat);
 
                         // Number format for hours (only integer, no commas or decimals)
-                        $sheet->getStyle("D3:D{$dataEnd}")->getNumberFormat()->setFormatCode('0');
+                        $sheet->getStyle("F3:F{$dataEnd}")->getNumberFormat()->setFormatCode('0');
 
                         // Alternate row coloring
                         for ($row = 3; $row <= $dataEnd; $row++) {
@@ -324,12 +341,12 @@ class ReporteProgramaSheet implements FromArray, WithStyles, WithTitle, WithEven
 
                 // Currency format for footer totals
                 $currencyFormat = '"S/." #,##0.00';
-                $sheet->getStyle("G{$highestRow}")->getNumberFormat()->setFormatCode($currencyFormat);
-                $sheet->getStyle("H{$highestRow}")->getNumberFormat()->setFormatCode($currencyFormat);
+                $sheet->getStyle("I{$highestRow}")->getNumberFormat()->setFormatCode($currencyFormat);
+                $sheet->getStyle("J{$highestRow}")->getNumberFormat()->setFormatCode($currencyFormat);
 
                 // Merge TOTAL A PAGAR label across first columns
-                $sheet->mergeCells("A{$highestRow}:F{$highestRow}");
+                $sheet->mergeCells("A{$highestRow}:H{$highestRow}");
             },
         ];
-    }
+    }}
 }

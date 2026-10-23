@@ -1,0 +1,104 @@
+RESPALDOS DIARIOS SISCON — CONFIGURACIÓN EN OTRA PC
+
+1) En la otra computadora, crea una carpeta local, por ejemplo:
+   C:\SISCON-Respaldos\scripts
+2) Copia los bloques PS1 de abajo a dos archivos EXACTOS:
+   Configurar-RespaldosSISCON.ps1
+   Descargar-RespaldosSISCON.ps1
+   En el Bloc de notas, elige "Guardar como", tipo "Todos los archivos" y codificación UTF-8. Verifica que Windows no agregue .txt al final.
+3) Abre PowerShell normal (no como administrador) y ejecuta:
+   cd C:\SISCON-Respaldos\scripts
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Configurar-RespaldosSISCON.ps1
+   Escribe la URL HTTPS de producción terminada en /api y pega el token cuando lo solicite. El token no se verá al escribir.
+4) Para probar manualmente:
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Descargar-RespaldosSISCON.ps1
+   Los Excel se guardan en Documentos\SISCON\Respaldos diarios.
+5) El configurador registra la tarea diaria a las 7:30 a. m. La sesión de Windows debe estar iniciada y tener internet. La tarea usa ExecutionPolicy Bypass en el proceso de PowerShell, sin cambiar la política permanente.
+
+IMPORTANTE SOBRE EL TOKEN
+El archivo respaldo-siscon.token está cifrado por Windows (DPAPI) para el usuario y la computadora donde se configuró. No copies ese archivo desde otra PC. Ejecuta el configurador en la nueva PC para cifrar localmente el token. Si ya no tienes el token original, emite otro en el servidor con:
+php artisan siscon:issue-export-token correo-del-administrador
+
+Si incluso powershell.exe -ExecutionPolicy Bypass bloquea scripts, revisa:
+Get-ExecutionPolicy -List
+Si MachinePolicy o UserPolicy está fijada por la organización, solo el administrador de esa política puede autorizar scripts.
+
+=== Configurar-RespaldosSISCON.ps1 ===
+$ErrorActionPreference = 'Stop'
+
+$apiBaseUrl = Read-Host 'URL base de la API SISCON (incluya /api)'
+if ($apiBaseUrl -notmatch '^https://') {
+    throw 'La URL debe usar HTTPS para proteger el token durante la transmisión.'
+}
+$secureToken = Read-Host 'Pegue el token emitido por siscon:issue-export-token' -AsSecureString
+if ($secureToken.Length -eq 0) { throw 'El token no puede estar vacío.' }
+
+$outputDirectory = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'SISCON\Respaldos diarios'
+$tokenPath = Join-Path $PSScriptRoot 'respaldo-siscon.token'
+$configPath = Join-Path $PSScriptRoot 'respaldo-siscon.config.json'
+$taskName = 'SISCON - Respaldo diario de expedientes y pagos'
+
+# DPAPI cifra el token para esta cuenta de Windows; ningún secreto queda escrito en claro.
+ConvertFrom-SecureString $secureToken |
+    Set-Content -LiteralPath $tokenPath -Encoding ASCII
+
+[ordered]@{
+    ApiBaseUrl = $apiBaseUrl.TrimEnd('/')
+    OutputDirectory = $outputDirectory
+    TokenPath = $tokenPath
+} | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
+
+$scriptPath = Join-Path $PSScriptRoot 'Descargar-RespaldosSISCON.ps1'
+$powershell = Join-Path $PSHOME 'powershell.exe'
+$action = New-ScheduledTaskAction -Execute $powershell -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`""
+$trigger = New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours(7).AddMinutes(30))
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+$principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'Descarga diaria de los Excel de expedientes y pagos docentes de SISCON.' -Force | Out-Null
+
+Write-Host "Tarea diaria configurada para las 7:30 a. m."
+Write-Host "Carpeta destino: $outputDirectory"
+Write-Host 'Se guardan dos archivos Excel con la fecha del día.'
+
+
+=== Descargar-RespaldosSISCON.ps1 ===
+$ErrorActionPreference = 'Stop'
+
+$configPath = Join-Path $PSScriptRoot 'respaldo-siscon.config.json'
+if (-not (Test-Path -LiteralPath $configPath)) {
+    throw 'Falta la configuración. Ejecute Configurar-RespaldosSISCON.ps1 primero.'
+}
+
+$config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
+$encryptedToken = (Get-Content -LiteralPath $config.TokenPath -Raw).Trim()
+$secureToken = ConvertTo-SecureString -String $encryptedToken
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+try {
+    $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+}
+
+$date = Get-Date -Format 'yyyy-MM-dd'
+$headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
+$downloads = @(
+    @{ Path = '/respaldos-diarios/expedientes.xlsx'; Name = "expedientes_$date.xlsx" },
+    @{ Path = '/respaldos-diarios/pagos-docentes.xlsx'; Name = "pagos_docentes_$date.xlsx" }
+)
+
+New-Item -ItemType Directory -Path $config.OutputDirectory -Force | Out-Null
+foreach ($download in $downloads) {
+    $destination = Join-Path $config.OutputDirectory $download.Name
+    $temporary = "$destination.partial"
+    try {
+        Invoke-WebRequest -Uri ($config.ApiBaseUrl.TrimEnd('/') + $download.Path) -Headers $headers -OutFile $temporary -UseBasicParsing
+        if (-not (Test-Path -LiteralPath $temporary) -or (Get-Item -LiteralPath $temporary).Length -lt 100) {
+            throw 'La respuesta descargada está vacía o incompleta.'
+        }
+        Move-Item -LiteralPath $temporary -Destination $destination -Force
+    } catch {
+        Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        throw "Falló la descarga de $($download.Name): $($_.Exception.Message)"
+    }
+}
+

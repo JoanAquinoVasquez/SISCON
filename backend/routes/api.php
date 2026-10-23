@@ -22,6 +22,7 @@ use App\Http\Controllers\OficioController;
 use App\Http\Controllers\TemplateController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FacultadController;
+use App\Http\Controllers\ScheduledExportController;
 
 /*
 |--------------------------------------------------------------------------
@@ -55,6 +56,12 @@ Route::get('auth/google/callback', [AuthController::class, 'handleGoogleCallback
 
 // Protected Routes (Require Sanctum Authentication)
 Route::middleware('auth:sanctum')->group(function () {
+
+    // Descargas automáticas de solo lectura para respaldos locales.
+    Route::prefix('respaldos-diarios')->middleware('abilities:exports:download')->group(function () {
+        Route::get('expedientes.xlsx', [ScheduledExportController::class, 'expedientes']);
+        Route::get('pagos-docentes.xlsx', [ScheduledExportController::class, 'pagosDocentes']);
+    });
 
     // Dashboard KPIs
     Route::get('dashboard/stats', [DashboardController::class, 'stats']);
@@ -173,6 +180,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('expedientes/buscar-curso', [ExpedienteController::class, 'buscarCursos']);
     Route::get('expedientes/buscar-directores', [ExpedienteController::class, 'buscarDirectores']);
     Route::post('expedientes/{id}/estado', [ExpedienteController::class, 'cambiarEstado']);
+    Route::get('expedientes/bitacora/exportar-excel', [ExpedienteController::class, 'exportBitacora']);
+    Route::get('expedientes/bitacora/usuarios', [ExpedienteController::class, 'usuariosBitacora']);
+    Route::get('expedientes/bitacora', [ExpedienteController::class, 'bitacora']);
     Route::get('expedientes/exportar-excel', [ExpedienteController::class, 'exportExcel']);
     Route::apiResource('expedientes', ExpedienteController::class);
 

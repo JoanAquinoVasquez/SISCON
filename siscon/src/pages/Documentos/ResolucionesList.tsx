@@ -116,7 +116,7 @@ export default function ResolucionesList() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-3 md:px-4">
                 <div>
                     <h1 className="text-3xl font-bold text-slate-800">Resoluciones</h1>
                     <p className="text-slate-600 mt-1">Registro de resoluciones emitidas</p>

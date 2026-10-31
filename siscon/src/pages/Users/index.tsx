@@ -135,7 +135,7 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between px-3 md:px-4">
         <div>
           <h1 className="text-3xl font-bold">Usuarios</h1>
           <p className="text-muted-foreground">Gestiona los usuarios del sistema</p>

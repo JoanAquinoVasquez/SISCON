@@ -27,7 +27,7 @@ class ExpedienteExport implements FromCollection, WithHeadings, WithMapping, Wit
 
     public function collection()
     {
-        $query = Expediente::with(['docente', 'curso', 'pagoDocente', 'semestre.programa.grado', 'devolucion.programa.grado']);
+        $query = Expediente::with(['user:id,name,email', 'docente', 'curso', 'pagoDocente', 'semestre.programa.grado', 'devolucion.programa.grado']);
 
         if (isset($this->filters['search']) && $this->filters['search']) {
             $search = $this->filters['search'];
@@ -37,6 +37,10 @@ class ExpedienteExport implements FromCollection, WithHeadings, WithMapping, Wit
                     ->orWhere('remitente', 'LIKE', "%{$search}%")
                     ->orWhere('tipo_asunto', 'LIKE', "%{$search}%")
                     ->orWhere('descripcion_asunto', 'LIKE', "%{$search}%")
+                    ->orWhereHas('user', function ($qUser) use ($search) {
+                        $qUser->where('name', 'LIKE', "%{$search}%")
+                            ->orWhere('email', 'LIKE', "%{$search}%");
+                    })
                     ->orWhereHas('docente', function ($qDocente) use ($search) {
                         $qDocente->where('nombres', 'LIKE', "%{$search}%")
                             ->orWhere('apellido_paterno', 'LIKE', "%{$search}%")
@@ -68,6 +72,16 @@ class ExpedienteExport implements FromCollection, WithHeadings, WithMapping, Wit
             $query->where('estado', $this->filters['estado']);
         }
 
+        if (isset($this->filters['user_id']) && $this->filters['user_id']) {
+            $query->where('user_id', $this->filters['user_id']);
+        }
+
+        if (isset($this->filters['tipo_curso']) && $this->filters['tipo_curso'] && $this->filters['tipo_curso'] !== 'todos') {
+            $query->whereHas('curso', function ($q) {
+                $q->where('tipo', $this->filters['tipo_curso']);
+            });
+        }
+
         return $query->latest()->get();
     }
 
@@ -85,7 +99,9 @@ class ExpedienteExport implements FromCollection, WithHeadings, WithMapping, Wit
                 'Docente / Solicitante',
                 'Curso / Detalle',
                 'Estado',
-                'Fecha Recep. Conta'
+                'Fecha Recep. Conta',
+                'Registrado por',
+                'Fecha de registro'
             ]
         ];
     }
@@ -148,6 +164,8 @@ class ExpedienteExport implements FromCollection, WithHeadings, WithMapping, Wit
             $detalle,
             $estadoLabel,
             $exp->fecha_recepcion_contabilidad ? date('d-m-Y', strtotime($exp->fecha_recepcion_contabilidad)) : '',
+            $exp->user?->name ?? 'No identificado',
+            $exp->created_at ? $exp->created_at->format('d-m-Y H:i:s') : '',
         ];
     }
 

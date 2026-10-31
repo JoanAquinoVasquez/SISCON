@@ -37,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Plus,
   Search,
@@ -508,30 +509,12 @@ export default function PagosDocentesList() {
   };
 
   const getEstadoBadge = (estado: string) => {
-    switch (estado) {
-      case 'pendiente':
-        return <Badge variant="warning">Pendiente</Badge>;
-      case 'en_proceso':
-        return <Badge variant="secondary">En Proceso</Badge>;
-      case 'observado':
-        return <Badge variant="tertiary">Observado</Badge>;
-      case 'aprobado':
-        return <Badge variant="default">Aprobado</Badge>;
-      case 'completado':
-      case 'finalizado':
-        return <Badge variant="success">Completado</Badge>;
-      case 'rechazado':
-        return <Badge variant="destructive">Rechazado</Badge>;
-      case 'sin_efecto':
-        return <Badge variant="outline">Sin Efecto</Badge>;
-      default:
-        return <Badge variant="outline">{estado}</Badge>;
-    }
+    return <StatusBadge estado={estado} />;
   };
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex justify-between items-center">
+    <div className="-mx-4 space-y-6 px-2 py-4 md:-mx-7 md:px-3">
+      <div className="flex justify-between items-center px-3 md:px-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Pagos Docentes</h1>
           <p className="text-muted-foreground">

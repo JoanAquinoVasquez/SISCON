@@ -180,9 +180,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('expedientes/buscar-curso', [ExpedienteController::class, 'buscarCursos']);
     Route::get('expedientes/buscar-directores', [ExpedienteController::class, 'buscarDirectores']);
     Route::post('expedientes/{id}/estado', [ExpedienteController::class, 'cambiarEstado']);
-    Route::get('expedientes/bitacora/exportar-excel', [ExpedienteController::class, 'exportBitacora']);
-    Route::get('expedientes/bitacora/usuarios', [ExpedienteController::class, 'usuariosBitacora']);
-    Route::get('expedientes/bitacora', [ExpedienteController::class, 'bitacora']);
+    Route::get('expedientes/registradores', [ExpedienteController::class, 'usuariosRegistradores']);
     Route::get('expedientes/exportar-excel', [ExpedienteController::class, 'exportExcel']);
     Route::apiResource('expedientes', ExpedienteController::class);
 

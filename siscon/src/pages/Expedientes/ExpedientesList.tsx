@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Card } from '@/components/ui/card';
 import {
   Plus, Search,
@@ -19,14 +20,17 @@ import {
   Eye,
   Trash2,
   Pencil,
-  Download
+  Download,
+  SlidersHorizontal
 } from 'lucide-react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useDebounce } from '@/hooks/useDebounce';
 
 interface Expediente {
   id: number;
+  user: { id: number; name: string; email: string } | null;
+  created_at: string | null;
   numero_expediente_mesa_partes: string | null;
   numero_documento: string;
   fecha_recepcion_contabilidad: string;
@@ -55,6 +59,12 @@ interface Expediente {
   numero_oficio_direccion?: string | null;
 }
 
+interface Registrador {
+  id: number;
+  name: string;
+  email: string;
+}
+
 export default function ExpedientesList() {
   const navigate = useNavigate();
   const [expedientes, setExpedientes] = useState<Expediente[]>([]);
@@ -63,6 +73,10 @@ export default function ExpedientesList() {
   const [tipoAsunto, setTipoAsunto] = useState('');
   const [estado, setEstado] = useState('');
   const [tipoCurso, setTipoCurso] = useState('todos');
+  const [userId, setUserId] = useState('');
+  const [registradores, setRegistradores] = useState<Registrador[]>([]);
+  const [loadingRegistradores, setLoadingRegistradores] = useState(true);
+  const [showRegisteredBy, setShowRegisteredBy] = useState(() => localStorage.getItem('siscon-expedientes-show-registrador') !== 'false');
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [perPage, setPerPage] = useState(15);
@@ -90,6 +104,15 @@ export default function ExpedientesList() {
 
   useEffect(() => {
     let active = true;
+    axios.get<Registrador[]>('/expedientes/registradores')
+      .then(({ data }) => { if (active) setRegistradores(data); })
+      .catch(() => { if (active) toast.error('No se pudo cargar la lista de registradores'); })
+      .finally(() => { if (active) setLoadingRegistradores(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
 
     const fetchExpedientes = async () => {
       try {
@@ -99,6 +122,7 @@ export default function ExpedientesList() {
         if (tipoAsunto) params.tipo_asunto = tipoAsunto;
         if (estado) params.estado = estado;
         if (tipoCurso && tipoCurso !== 'todos') params.tipo_curso = tipoCurso;
+        if (userId) params.user_id = userId;
 
         const response = await axios.get('/expedientes', { params });
 
@@ -125,7 +149,7 @@ export default function ExpedientesList() {
     return () => {
       active = false;
     };
-  }, [debouncedSearch, tipoAsunto, estado, tipoCurso, currentPage, perPage, fetchId]);
+  }, [debouncedSearch, tipoAsunto, estado, tipoCurso, userId, currentPage, perPage, fetchId]);
 
   const refreshExpedientes = () => {
     setFetchId(prev => prev + 1);
@@ -139,6 +163,7 @@ export default function ExpedientesList() {
       if (tipoAsunto) params.tipo_asunto = tipoAsunto;
       if (estado) params.estado = estado;
       if (tipoCurso && tipoCurso !== 'todos') params.tipo_curso = tipoCurso;
+      if (userId) params.user_id = userId;
 
       const response = await axios.get('/expedientes/exportar-excel', {
         params,
@@ -313,29 +338,35 @@ export default function ExpedientesList() {
   };
 
   const getEstadoBadge = (estado: string | null) => {
-    const currentState = estado || 'pendiente';
-
-    const variants: Record<string, any> = {
-      pendiente: { variant: 'warning', label: 'Pendiente' },
-      en_proceso: { variant: 'secondary', label: 'En Proceso' },
-      completado: { variant: 'success', label: 'Completado' },
-      rechazado: { variant: 'destructive', label: 'Rechazado' },
-      sin_efecto: { variant: 'outline', label: 'Sin Efecto' },
-      para_conocimiento: { variant: 'default', label: 'Para Conocimiento' },
-    };
-    const config = variants[currentState] || variants.pendiente;
-    return <Badge variant={config.variant}>{config.label}</Badge>;
+    return <StatusBadge estado={estado} />;
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="-mx-4 space-y-6 px-2 py-4 md:-mx-7 md:px-3">
       {/* Header */}
-      <div className="grid grid-cols-1 md:grid-cols-2 justify-between items-center">
+      <div className="flex flex-col gap-4 px-3 md:flex-row md:items-center md:justify-between md:px-4">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Expedientes</h1>
           <p className="text-gray-600 mt-1">Gestión de documentos recibidos en contabilidad</p>
         </div>
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="lg"><SlidersHorizontal className="mr-2 h-4 w-4" />Columnas</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>Columnas visibles</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem
+                checked={showRegisteredBy}
+                onCheckedChange={(checked) => {
+                  const isVisible = checked === true;
+                  setShowRegisteredBy(isVisible);
+                  localStorage.setItem('siscon-expedientes-show-registrador', String(isVisible));
+                }}
+              >Registrado por</DropdownMenuCheckboxItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" onClick={handleExportExcel} disabled={isExporting} size="lg">
             {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
             Exportar Excel
@@ -349,12 +380,12 @@ export default function ExpedientesList() {
 
       {/* Filters */}
       <Card className="p-6">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-4">
           <div className="md:col-span-2">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
               <Input
-                placeholder="Buscar por N° documento, N° expediente, remitente..."
+                placeholder="Buscar expediente, documento, remitente o registrador..."
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
                 className="pl-10"
@@ -371,6 +402,18 @@ export default function ExpedientesList() {
             <option value="presentacion">Presentación</option>
             <option value="conformidad">Conformidad</option>
             <option value="devolucion">Devolución</option>
+          </select>
+          <select
+            value={userId}
+            disabled={loadingRegistradores}
+            onChange={(e) => { setUserId(e.target.value); setCurrentPage(1); }}
+            aria-label="Filtrar por persona que registró"
+            className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <option value="">Todos los registradores</option>
+            {loadingRegistradores && <option value="" disabled>Cargando personas…</option>}
+            {!loadingRegistradores && registradores.length === 0 && <option value="" disabled>Sin registradores</option>}
+            {registradores.map((person) => <option key={person.id} value={person.id}>{person.name}{person.email ? ` — ${person.email}` : ''}</option>)}
           </select>
           <select
             value={tipoCurso}
@@ -403,20 +446,21 @@ export default function ExpedientesList() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>ID</TableHead>
+                <TableHead>Cód.</TableHead>
                 <TableHead>Expediente MP</TableHead>
                 <TableHead>Documento Recibido</TableHead>
                 <TableHead>Tipo Asunto</TableHead>
                 <TableHead>Docente / Solicitante</TableHead>
                 <TableHead>Curso / Detalle</TableHead>
                 <TableHead>Estado</TableHead>
+                {showRegisteredBy && <TableHead>Registrado por</TableHead>}
                 <TableHead className="text-right">Acciones</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center py-8">
+                  <TableCell colSpan={showRegisteredBy ? 9 : 8} className="text-center py-8">
                     <div className="flex justify-center items-center gap-2">
                       <Loader2 className="h-6 w-6 animate-spin" />
                       <span>Cargando expedientes...</span>
@@ -425,7 +469,7 @@ export default function ExpedientesList() {
                 </TableRow>
               ) : expedientes.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center py-8 text-gray-500">
+                  <TableCell colSpan={showRegisteredBy ? 9 : 8} className="text-center py-8 text-gray-500">
                     No se encontraron expedientes
                   </TableCell>
                 </TableRow>
@@ -534,6 +578,12 @@ export default function ExpedientesList() {
                         </div>
                       )}
                     </TableCell>
+                    {showRegisteredBy && (
+                      <TableCell>
+                        <div className="font-medium">{exp.user?.name ?? 'No identificado'}</div>
+                        {exp.created_at && <div className="whitespace-nowrap text-xs text-muted-foreground">{new Date(exp.created_at).toLocaleString('es-PE')}</div>}
+                      </TableCell>
+                    )}
                     <TableCell className="text-right action-buttons">
                       {/* Dropdown */}
                       <DropdownMenu>

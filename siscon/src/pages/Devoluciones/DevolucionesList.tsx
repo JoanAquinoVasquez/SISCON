@@ -27,6 +27,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
     Search,
     Pencil,
@@ -285,19 +286,7 @@ export default function DevolucionesList() {
     };
 
     const getEstadoBadge = (estado: string) => {
-        switch (estado) {
-            case 'pendiente':
-                return <Badge variant="warning">Pendiente</Badge>;
-            case 'en_proceso':
-                // Using secondary variant which is green-ish in this project's badge.tsx
-                return <Badge variant="secondary">En Proceso</Badge>;
-            case 'rechazado':
-                return <Badge variant="destructive">Rechazado</Badge>;
-            case 'completado':
-                return <Badge variant="success">Completado</Badge>;
-            default:
-                return <Badge variant="outline">{estado}</Badge>;
-        }
+        return <StatusBadge estado={estado} />;
     };
 
     const getTipoBadge = (tipo: string) => {
@@ -312,8 +301,8 @@ export default function DevolucionesList() {
     }
 
     return (
-        <div className="space-y-6 p-6">
-            <div className="flex justify-between items-center">
+        <div className="-mx-4 space-y-6 px-2 py-4 md:-mx-7 md:px-3">
+            <div className="flex justify-between items-center px-3 md:px-4">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight">Devoluciones</h1>
                     <p className="text-muted-foreground">

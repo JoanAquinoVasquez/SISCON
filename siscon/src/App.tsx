@@ -22,7 +22,6 @@ import DevolucionesList from './pages/Devoluciones/DevolucionesList';
 import GestionPlantillas from './pages/Configuracion/GestionPlantillas';
 import UnidadesPosgradoPage from './pages/UnidadesPosgrado';
 import ReportePrograma from './pages/Reportes/ReportePrograma';
-import BitacoraExpedientes from './pages/Expedientes/BitacoraExpedientes';
 
 function App() {
   const { user } = useAuth();
@@ -86,11 +85,6 @@ function App() {
           <Route path="expedientes" element={
             <ErrorBoundary>
               <ExpedientesList />
-            </ErrorBoundary>
-          } />
-          <Route path="bitacora-expedientes" element={
-            <ErrorBoundary>
-              <BitacoraExpedientes />
             </ErrorBoundary>
           } />
           <Route path="expedientes/nuevo" element={

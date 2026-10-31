@@ -382,9 +382,9 @@ export default function ReportePrograma() {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto w-full">
+    <div className="space-y-6 w-full">
       {/* Page Header */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 px-3 md:px-4">
         <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg shadow-emerald-500/30">
           <BarChart3 className="h-6 w-6 text-white" />
         </div>

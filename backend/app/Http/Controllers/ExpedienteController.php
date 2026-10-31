@@ -10,9 +10,6 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Database\Eloquent\Builder;
-use App\Exports\BitacoraExpedientesExport;
-use Maatwebsite\Excel\Facades\Excel;
 
 class ExpedienteController extends Controller
 {
@@ -31,7 +28,7 @@ class ExpedienteController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Expediente::with(['docente', 'curso', 'pagoDocente', 'semestre.programa.grado']);
+        $query = Expediente::with(['user:id,name,email', 'docente', 'curso', 'pagoDocente', 'semestre.programa.grado']);
 
         // Search by multiple fields including relations (numero_documento, remitente, docente, curso, programa, etc.)
         if ($request->has('search') && $request->search) {
@@ -43,6 +40,10 @@ class ExpedienteController extends Controller
                     ->orWhere('remitente', 'LIKE', "%{$search}%")
                     ->orWhere('tipo_asunto', 'LIKE', "%{$search}%")
                     ->orWhere('descripcion_asunto', 'LIKE', "%{$search}%")
+                    ->orWhereHas('user', function ($qUser) use ($search) {
+                        $qUser->where('name', 'LIKE', "%{$search}%")
+                            ->orWhere('email', 'LIKE', "%{$search}%");
+                    })
                     // Related: Docente
                     ->orWhereHas('docente', function ($qDocente) use ($search) {
                         $qDocente->where('nombres', 'LIKE', "%{$search}%")
@@ -95,6 +96,10 @@ class ExpedienteController extends Controller
             });
         }
 
+        if ($request->filled('user_id')) {
+            $query->where('user_id', $request->integer('user_id'));
+        }
+
         $perPage = $request->query('per_page', 15);
         $expedientes = $query->latest()->paginate($perPage);
 
@@ -104,13 +109,17 @@ class ExpedienteController extends Controller
 
             return [
                 'id' => $expediente->id,
+                'user' => $expediente->user ? [
+                    'id' => $expediente->user->id,
+                    'name' => $expediente->user->name,
+                    'email' => $expediente->user->email,
+                ] : null,
                 'numero_expediente_mesa_partes' => $expediente->numero_expediente_mesa_partes,
                 'numero_documento' => $expediente->numero_documento,
                 'fecha_mesa_partes' => $expediente->fecha_mesa_partes,
                 'fecha_recepcion_contabilidad' => $expediente->fecha_recepcion_contabilidad,
                 'remitente' => $expediente->remitente,
                 'tipo_asunto' => $expediente->tipo_asunto,
-                'deleted_at' => $expediente->deleted_at,
                 'descripcion_asunto' => $expediente->descripcion_asunto,
                 'docente_nombre' => $expediente->docente
                     ? "{$expediente->docente->nombres} {$expediente->docente->apellido_paterno} {$expediente->docente->apellido_materno}"
@@ -143,23 +152,7 @@ class ExpedienteController extends Controller
         return response()->json($expedientes, 200);
     }
 
-    public function bitacora(Request $request)
-    {
-        $validated = $request->validate([
-            'search' => 'nullable|string|max:150',
-            'fecha_desde' => 'nullable|date',
-            'fecha_hasta' => 'nullable|date',
-            'per_page' => 'nullable|integer|min:1|max:100',
-            'user_id' => 'nullable|integer|exists:users,id',
-        ]);
-
-        $expedientes = $this->buildBitacoraQuery($validated)
-            ->paginate($validated['per_page'] ?? 25);
-
-        return response()->json($expedientes);
-    }
-
-    public function usuariosBitacora()
+    public function usuariosRegistradores()
     {
         $userIds = Expediente::withTrashed()
             ->whereNotNull('user_id')
@@ -172,45 +165,6 @@ class ExpedienteController extends Controller
             ->get(['id', 'name', 'email']);
 
         return response()->json($users);
-    }
-
-    public function exportBitacora(Request $request)
-    {
-        $validated = $request->validate([
-            'search' => 'nullable|string|max:150',
-            'fecha_desde' => 'nullable|date',
-            'fecha_hasta' => 'nullable|date',
-            'user_id' => 'nullable|integer|exists:users,id',
-        ]);
-
-        $fileName = 'bitacora_expedientes_' . now()->format('Y-m-d_H-i-s') . '.xlsx';
-
-        return Excel::download(
-            new BitacoraExpedientesExport($this->buildBitacoraQuery($validated)),
-            $fileName
-        );
-    }
-
-    private function buildBitacoraQuery(array $filters): Builder
-    {
-        return Expediente::withTrashed()
-            ->with('user:id,name,email')
-            ->when($filters['search'] ?? null, function (Builder $query, string $search) {
-                $query->where(function (Builder $query) use ($search) {
-                    $query->where('numero_expediente_mesa_partes', 'like', "%{$search}%")
-                        ->orWhere('numero_documento', 'like', "%{$search}%")
-                        ->orWhere('remitente', 'like', "%{$search}%")
-                        ->orWhereHas('user', function (Builder $userQuery) use ($search) {
-                            $userQuery->where('name', 'like', "%{$search}%")
-                                ->orWhere('email', 'like', "%{$search}%");
-                        });
-                });
-            })
-            ->when($filters['fecha_desde'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '>=', $date))
-            ->when($filters['fecha_hasta'] ?? null, fn (Builder $query, string $date) => $query->whereDate('created_at', '<=', $date))
-            ->when($filters['user_id'] ?? null, fn (Builder $query, int $userId) => $query->where('user_id', $userId))
-            ->orderByDesc('created_at')
-            ->orderByDesc('id');
     }
 
     /**

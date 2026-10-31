@@ -291,7 +291,7 @@ export default function CursosPage() {
   return (
     <div className="space-y-6">
       {/* ── Encabezado */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between px-3 md:px-4">
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-2">
             <BookOpen className="h-8 w-8 text-blue-600" />

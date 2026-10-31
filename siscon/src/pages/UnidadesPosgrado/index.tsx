@@ -87,7 +87,7 @@ export default function UnidadesPosgradoPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-3 md:px-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Unidades de Posgrado</h1>
           <p className="text-slate-500">Gestiona las facultades y sus directores</p>

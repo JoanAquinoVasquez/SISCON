@@ -14,7 +14,6 @@ import {
   Settings,
   Building2,
   BarChart3,
-  History,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
@@ -33,7 +32,6 @@ const menuItems = [
   { icon: DollarSign, label: 'Devoluciones', path: '/devoluciones' },
   { icon: BarChart3, label: 'Reportes', path: '/reportes' },
   { icon: Settings, label: 'Plantillas', path: '/templates' },
-  { icon: History, label: 'Bitácora', path: '/bitacora-expedientes' },
 ];
 
 

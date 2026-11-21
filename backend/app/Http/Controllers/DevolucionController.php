@@ -201,6 +201,7 @@ class DevolucionController extends Controller
             'estado'        => 'required|in:pendiente,en_proceso,completado,rechazado',
             'observaciones' => 'nullable|string',
             'file'          => 'nullable|file',
+            'file_upload_uuid' => 'nullable|uuid|exists:file_uploads,uuid',
         ]);
 
         if ($validator->fails()) {
@@ -208,6 +209,18 @@ class DevolucionController extends Controller
                 'message' => 'Error de validación: ' . implode(', ', $validator->errors()->all()),
                 'errors'  => $validator->errors()
             ], 422);
+        }
+
+        $directUpload = null;
+        if ($request->filled('file_upload_uuid')) {
+            $directUpload = \App\Models\FileUpload::where('uuid', $request->file_upload_uuid)
+                ->where('uploadable_type', Devolucion::class)
+                ->where('uploadable_id', $devolucion->id)
+                ->where('status', 'uploading')
+                ->first();
+            if (!$directUpload) {
+                return response()->json(['message' => 'La sesión de carga no corresponde a esta devolución.'], 422);
+            }
         }
 
         // 1. Actualizar estado directamente en los expedientes relacionados
@@ -225,7 +238,9 @@ class DevolucionController extends Controller
 
         // 3. Upload del archivo en segundo plano via Job
         $uploadUuid = null;
-        if ($request->hasFile('file')) {
+        if ($directUpload) {
+            $uploadUuid = $directUpload->uuid;
+        } elseif ($request->hasFile('file')) {
             try {
                 $file = $request->file('file');
 
@@ -264,7 +279,7 @@ class DevolucionController extends Controller
 
         if ($uploadUuid) {
             $response['upload_uuid'] = $uploadUuid;
-            $response['message'] = 'Estado actualizado. El archivo se está subiendo a Google Drive en segundo plano.';
+            $response['message'] = 'Estado actualizado. El archivo se está cargando directamente a Google Drive.';
         }
 
         return response()->json($response, 200);

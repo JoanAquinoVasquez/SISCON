@@ -255,6 +255,7 @@ class DocumentGeneratorService
         $template->setValue('FECHAS_ENSENANZA', $fechasEnsenanza); // Por compatibilidad
         $template->setValue('FACULTAD', $pago->facultad_nombre ?? '');
         $template->setValue('DIRECTOR_FACULTAD', $pago->director_nombre ?? '');
+        $template->setValue('DIRECTOR_EPG', $pago->director_epg_nombre ?? 'Dr. Luis Jaime Collantes Santisteban');
         $template->setValue('COORDINADOR', $pago->coordinador_nombre ?? '');
         $template->setValue('Articulo_el_o_la', $artCoordinador);
 

@@ -250,6 +250,9 @@ class ExpedienteController extends Controller
                             break;
                     }
 
+                    $this->reconcileCounterpartPayment($expediente);
+                    $pago = $expediente->pago_docente_id ? PagoDocente::find($expediente->pago_docente_id) : $pago;
+
                     $expedientes[] = $expediente->load(['docente', 'curso', 'pagoDocente']);
 
                     // Guardar en Google Sheets (Expediente)
@@ -308,6 +311,9 @@ class ExpedienteController extends Controller
                         break;
                 }
 
+                $this->reconcileCounterpartPayment($expediente);
+                $pago = $expediente->pago_docente_id ? PagoDocente::find($expediente->pago_docente_id) : $pago;
+
                 DB::commit();
 
                 // Guardar en Google Sheets (Expediente)
@@ -335,6 +341,86 @@ class ExpedienteController extends Controller
                 'message' => 'Error al registrar expediente',
                 'error' => $e->getMessage()
             ], 500);
+        }
+    }
+
+    /** Keep a presentation and its matching conformity on the same payment. */
+    private function reconcileCounterpartPayment(Expediente $expediente): void
+    {
+        if (!in_array($expediente->tipo_asunto, ['presentacion', 'conformidad'], true)
+            || !$expediente->docente_id || !$expediente->curso_id || !$expediente->semestre_id) {
+            return;
+        }
+
+        $semestre = \App\Models\Semestre::with('programa')->find($expediente->semestre_id);
+        if (!$semestre || !$semestre->programa) {
+            return;
+        }
+
+        $tipoComplementario = $expediente->tipo_asunto === 'presentacion' ? 'conformidad' : 'presentacion';
+        $complementario = Expediente::where('tipo_asunto', $tipoComplementario)
+            ->where('docente_id', $expediente->docente_id)
+            ->where('curso_id', $expediente->curso_id)
+            ->whereHas('semestre.programa', function ($query) use ($semestre) {
+                $query->where('programas.id', $semestre->programa->id)
+                    ->where('periodo', $semestre->programa->periodo);
+            })
+            ->orderBy('id')
+            ->first();
+
+        if (!$complementario) {
+            return;
+        }
+
+        $pagoActual = $expediente->pago_docente_id ? PagoDocente::find($expediente->pago_docente_id) : null;
+        $pagoPareja = PagoDocente::find($complementario->pago_docente_id);
+        if (!$pagoActual && !$pagoPareja) {
+            return;
+        }
+
+        // Prefer the payment already containing the complementary expediente.
+        $pagoPrincipal = $pagoPareja ?: $pagoActual;
+        if ($pagoActual && $pagoPareja && $pagoActual->id !== $pagoPareja->id) {
+            foreach ((new PagoDocente())->getFillable() as $campo) {
+                if (in_array($campo, ['docente_id', 'curso_id', 'programa_id', 'periodo'], true)) {
+                    continue;
+                }
+                if (empty($pagoPrincipal->{$campo}) && !empty($pagoActual->{$campo})) {
+                    $pagoPrincipal->{$campo} = $pagoActual->{$campo};
+                }
+            }
+            $pagoPrincipal->save();
+            DB::table('expedientes')->where('pago_docente_id', $pagoActual->id)
+                ->update(['pago_docente_id' => $pagoPrincipal->id]);
+
+            try {
+                $sheets = app(\App\Services\GoogleSheetsService::class);
+                $pagoDuplicado = PagoDocente::with(['docente', 'curso.semestres.programa.facultad', 'curso.semestres.programa.grado'])
+                    ->find($pagoActual->id);
+                if ($pagoDuplicado) {
+                    $sheets->deleteDataRow(
+                        $sheets->resolveSheetName($pagoDuplicado),
+                        $pagoDuplicado->id,
+                        env('GOOGLE_SHEETS_PAGOS_ID')
+                    );
+                }
+            } catch (\Exception $e) {
+                \Illuminate\Support\Facades\Log::error('Error deleting merged PagoDocente row from Sheets: ' . $e->getMessage());
+            }
+
+            $pagoActual->delete();
+        } elseif (!$pagoActual || !$pagoPareja) {
+            DB::table('expedientes')->where('id', $expediente->id)
+                ->update(['pago_docente_id' => $pagoPrincipal->id]);
+        }
+
+        $expediente->pago_docente_id = $pagoPrincipal->id;
+        if ($expediente->estado === 'pendiente') {
+            $expediente->estado = 'en_proceso';
+        }
+        $expediente->save();
+        if ((int) $complementario->pago_docente_id !== (int) $pagoPrincipal->id) {
+            $complementario->update(['pago_docente_id' => $pagoPrincipal->id]);
         }
     }
 
@@ -669,6 +755,10 @@ class ExpedienteController extends Controller
                 }
             }
 
+            if (in_array($expediente->tipo_asunto, ['presentacion', 'conformidad'], true)) {
+                $this->reconcileCounterpartPayment($expediente);
+            }
+
             // Sync Expediente with Google Sheets
             try {
                 $this->saveToGoogleSheets($expediente, true);
@@ -809,6 +899,7 @@ class ExpedienteController extends Controller
             'estado' => 'required|string',
             'documento_respuesta_url' => 'nullable|string',
             'file' => 'nullable|file|max:256000',
+            'file_upload_uuid' => 'nullable|uuid|exists:file_uploads,uuid',
             'motivo_sin_efecto' => 'required_if:estado,sin_efecto|nullable|string|max:1000',
         ]);
 
@@ -816,11 +907,18 @@ class ExpedienteController extends Controller
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
+        $pagoDocenteIdAnterior = $expediente->pago_docente_id;
+        $pagoDocenteAnterior = $pagoDocenteIdAnterior
+            ? \App\Models\PagoDocente::find($pagoDocenteIdAnterior)
+            : null;
+        $pagoEstabaCompletado = $pagoDocenteAnterior?->estado === 'completado';
         $data = ['estado' => $request->estado];
 
         // Handle motivo_sin_efecto
         if ($request->estado === 'sin_efecto') {
             $data['motivo_sin_efecto'] = $request->motivo_sin_efecto;
+            // Un expediente sin efecto deja de formar parte del pago docente asociado.
+            $data['pago_docente_id'] = null;
         } else {
             // Clear motivo when changing away from sin_efecto
             $data['motivo_sin_efecto'] = null;
@@ -828,7 +926,17 @@ class ExpedienteController extends Controller
 
         $uploadUuid = null;
 
-        if ($request->hasFile('file')) {
+        if ($request->filled('file_upload_uuid')) {
+            $fileUpload = \App\Models\FileUpload::where('uuid', $request->file_upload_uuid)
+                ->where('uploadable_type', Expediente::class)
+                ->where('uploadable_id', $expediente->id)
+                ->where('status', 'uploading')
+                ->first();
+            if (!$fileUpload) {
+                return response()->json(['message' => 'La sesión de carga no corresponde a este expediente.'], 422);
+            }
+            $uploadUuid = $fileUpload->uuid;
+        } elseif ($request->hasFile('file')) {
             try {
                 $file = $request->file('file');
 
@@ -865,9 +973,53 @@ class ExpedienteController extends Controller
         $expediente->update($data);
 
         // Sync related Pago with Sheets if it exists
-        if ($expediente->pago_docente_id) {
-            $pago = \App\Models\PagoDocente::find($expediente->pago_docente_id);
+        if ($pagoDocenteIdAnterior) {
+            $pago = \App\Models\PagoDocente::find($pagoDocenteIdAnterior);
             if ($pago) {
+                // Si ya no queda otro expediente vigente del mismo tipo, limpiar sus
+                // datos operativos del pago. En pagos completados se preservan.
+                $camposExpediente = match ($expediente->tipo_asunto) {
+                    'presentacion' => [
+                        'numero_oficio_presentacion_facultad' => null,
+                        'numero_oficio_presentacion_facultad_url' => null,
+                        'numero_oficio_presentacion_coordinador' => null,
+                        'numero_oficio_presentacion_coordinador_url' => null,
+                        'fecha_mesa_partes' => null,
+                    ],
+                    'conformidad' => [
+                        'numero_oficio_conformidad_direccion' => null,
+                        'numero_oficio_conformidad_direccion_url' => null,
+                        'numero_oficio_conformidad_coordinador' => null,
+                        'numero_oficio_conformidad_coordinador_url' => null,
+                        'numero_oficio_conformidad_facultad' => null,
+                        'numero_oficio_conformidad_facultad_url' => null,
+                    ],
+                    default => [],
+                };
+
+                if (
+                    $request->estado === 'sin_efecto'
+                    && !$pagoEstabaCompletado
+                    && $camposExpediente
+                    && !$pago->expedientes()
+                        ->where('tipo_asunto', $expediente->tipo_asunto)
+                        ->where('estado', '!=', 'sin_efecto')
+                        ->exists()
+                ) {
+                    $pago->update($camposExpediente);
+                }
+
+                // Al desvincular el último expediente, guardar el estado en el
+                // propio pago para que no vuelva a aparecer como pendiente.
+                if ($request->estado === 'sin_efecto' && !$pago->expedientes()->exists()) {
+                    $pago->update([
+                        'estado' => $pagoEstabaCompletado ? 'completado' : 'sin_efecto',
+                        'motivo_sin_efecto' => $pagoEstabaCompletado
+                            ? $pago->motivo_sin_efecto
+                            : $request->motivo_sin_efecto,
+                    ]);
+                }
+
                 try {
                     $googleSheetsService = app(\App\Services\GoogleSheetsService::class);
                     $googleSheetsService->updatePagoDocente($pago);
@@ -891,7 +1043,7 @@ class ExpedienteController extends Controller
 
         if ($uploadUuid) {
             $response['upload_uuid'] = $uploadUuid;
-            $response['message'] = 'Estado actualizado. El archivo se está subiendo a Google Drive en segundo plano.';
+            $response['message'] = 'Estado actualizado. El archivo se está cargando directamente a Google Drive.';
         }
 
         return response()->json($response, 200);
@@ -1093,8 +1245,8 @@ class ExpedienteController extends Controller
         } elseif (stripos($search, '-EPG') !== false || stripos($search, 'Posgrado') !== false) {
             $directores[] = [
                 'id' => 'epg_director',
-                'label' => 'Dr. Leandro Agapito Aznarán Castillo - Director de Escuela de Posgrado (EPG)',
-                'nombre' => 'Dr. Leandro Agapito Aznarán Castillo',
+                'label' => 'Dr. Luis Jaime Collantes Santisteban - Director de Escuela de Posgrado (EPG)',
+                'nombre' => 'Dr. Luis Jaime Collantes Santisteban',
             ];
         } elseif (stripos($search, 'UNPRG-UC') !== false || stripos($search, 'Unidad de Contabilidad') !== false) {
             $directores[] = [

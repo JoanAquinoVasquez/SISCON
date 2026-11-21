@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -18,8 +19,16 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           # Ajusta la ruta a tu servidor (sin el / inicial si es relativo)
           server-dir: siscon-backend/
+          port: 21
+          protocol: ftp
+          security: loose
+          # El servidor puede tardar más al abrir el canal de datos FTP.
+          timeout: 600000
           # EXCLUIMOS carpetas pesadas y secretos para no romper producción
           exclude: |
+            .git/**
+            **/.git/**
+            .git
             **/.git*
             **/.env
             **/vendor/**
@@ -31,4 +40,3 @@ jobs:
             **/phpunit.xml
             **/.editorconfig
             **/.gitattributes
-          port: 21

@@ -48,7 +48,10 @@ class UploadFileToDriveJob implements ShouldQueue
         // Mark as processing
         $fileUpload->update(['status' => 'processing']);
 
-        $localPath = storage_path('app/' . $fileUpload->local_path);
+        // Resolve the file through the configured local disk. In production the
+        // disk root is storage/app/private, so concatenating storage_path('app')
+        // points to the wrong location and makes every queued upload fail.
+        $localPath = Storage::disk('local')->path($fileUpload->local_path);
 
         if (!file_exists($localPath)) {
             $fileUpload->update([

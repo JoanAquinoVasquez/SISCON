@@ -14,6 +14,7 @@ class FileUpload extends Model
         'status',
         'local_path',
         'drive_url',
+        'drive_session_uri',
         'original_name',
         'error_message',
         'metadata',

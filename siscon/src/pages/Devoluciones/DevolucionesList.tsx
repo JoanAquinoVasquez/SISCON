@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react';
 import axios from '@/lib/axios';
+import { failDirectDriveUpload, startDirectDriveUpload, uploadDirectDriveFile } from '@/services/directDriveUpload';
+import { DriveUploadProgress } from '@/components/ui/drive-upload-progress';
+import { getUserFacingError } from '@/lib/user-facing-error';
 import toast from 'react-hot-toast';
 import {
     Table,
@@ -95,6 +98,7 @@ export default function DevolucionesList() {
     const [observaciones, setObservaciones] = useState('');
     const [file, setFile] = useState<File | null>(null);
     const [updatingStatus, setUpdatingStatus] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState<number | null>(null);
     const [isExporting, setIsExporting] = useState(false);
 
     // Estado para modal de edición
@@ -203,69 +207,40 @@ export default function DevolucionesList() {
     const submitStatusChange = async () => {
         if (!selectedDevolucion) return;
 
+        let uploadUuid: string | null = null;
         try {
             setUpdatingStatus(true);
-            const formData = new FormData();
-            formData.append('estado', newStatus);
-            if (newStatus === 'observado') {
-                formData.append('observaciones', observaciones);
-            }
-            if (file) {
-                formData.append('file', file);
-            }
+            setUploadProgress(file ? 0 : null);
+            const session = file
+                ? await startDirectDriveUpload('devolucion', selectedDevolucion.id, file)
+                : null;
+            uploadUuid = session?.upload_uuid ?? null;
 
-            const result = await updateEstadoDevolucion(selectedDevolucion.id, formData);
+            await updateEstadoDevolucion(selectedDevolucion.id, {
+                estado: newStatus,
+                ...(newStatus === 'observado' ? { observaciones } : {}),
+                ...(uploadUuid ? { file_upload_uuid: uploadUuid } : {}),
+            });
 
-            // Close modal immediately
-            setIsStatusModalOpen(false);
-            setFile(null);
-            fetchDevoluciones();
-
-            // If background upload was started, poll for its status
-            const uploadUuid = result?.upload_uuid;
-            if (uploadUuid) {
-                toast.success('Estado actualizado. Subiendo archivo a Google Drive...', { duration: 3000 });
-                pollUploadStatus(uploadUuid);
+            if (session && file) {
+                await uploadDirectDriveFile(session, file, setUploadProgress);
+                toast.success('Archivo subido a Google Drive exitosamente');
             } else {
                 toast.success('Estado actualizado correctamente');
             }
-
+            setIsStatusModalOpen(false);
+            setFile(null);
+            fetchDevoluciones();
         } catch (error: any) {
+            if (uploadUuid) {
+                await failDirectDriveUpload(uploadUuid, getUserFacingError(error, 'La carga no pudo completarse.'));
+            }
             console.error('Error al actualizar estado:', error);
-            toast.error(error.message || 'Error al actualizar el estado');
+            toast.error(getUserFacingError(error, 'No se pudo actualizar el estado. Inténtalo nuevamente.'));
         } finally {
             setUpdatingStatus(false);
+            setUploadProgress(null);
         }
-    };
-
-    /**
-     * Poll the backend for upload status until completed or failed.
-     */
-    const pollUploadStatus = (uuid: string) => {
-        const toastId = toast.loading('Subiendo archivo a Google Drive en segundo plano...', { duration: Infinity });
-
-        const interval = setInterval(async () => {
-            try {
-                const res = await axios.get(`/file-uploads/${uuid}/status`);
-                const { status, error_message } = res.data;
-
-                if (status === 'completed') {
-                    clearInterval(interval);
-                    toast.success('Archivo subido a Google Drive exitosamente', { id: toastId, duration: 5000 });
-                    fetchDevoluciones();
-                } else if (status === 'failed') {
-                    clearInterval(interval);
-                    toast.error(`Error al subir archivo: ${error_message || 'Error desconocido'}`, { id: toastId, duration: 8000 });
-                }
-            } catch {
-                // Transient network error, keep polling
-            }
-        }, 3000);
-
-        // Safety: stop polling after 10 minutes max
-        setTimeout(() => {
-            clearInterval(interval);
-        }, 600000);
     };
 
     const submitEdit = async () => {
@@ -487,8 +462,8 @@ export default function DevolucionesList() {
             }
 
             {/* Modal de Cambio de Estado - Premium Design */}
-            <Dialog open={isStatusModalOpen} onOpenChange={setIsStatusModalOpen}>
-                <DialogContent className="sm:max-w-[600px]">
+            <Dialog open={isStatusModalOpen} onOpenChange={(open) => { if (!updatingStatus) setIsStatusModalOpen(open); }}>
+                <DialogContent className="w-[calc(100vw-2rem)] max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7">
                     <DialogHeader>
                         <DialogTitle>Actualizar Estado de Devolución</DialogTitle>
                         <DialogDescription className="text-sm">
@@ -549,7 +524,7 @@ export default function DevolucionesList() {
                                         </div>
                                         <div className="text-center">
                                             <p className="text-sm font-medium text-gray-700">Haz clic o arrastra un archivo</p>
-                                            <p className="text-xs text-gray-500 mt-1">PDF, DOCX o Imágenes</p>
+                                            <p className="text-xs text-gray-500 mt-1">PDF, DOCX o imágenes (máx. 250 MB)</p>
                                         </div>
                                         <input
                                             id="file-upload-devolucion"
@@ -572,6 +547,7 @@ export default function DevolucionesList() {
                                             variant="ghost"
                                             size="icon"
                                             onClick={() => setFile(null)}
+                                            disabled={updatingStatus}
                                             className="text-blue-400 hover:text-red-500 hover:bg-red-50"
                                         >
                                             <X className="w-4 h-4" />
@@ -580,8 +556,11 @@ export default function DevolucionesList() {
                                 )}
                                 <p className="text-[11px] text-gray-500 flex items-start gap-1.5 px-1">
                                     <CheckCircle className="w-3 h-3 text-green-500 mt-0.5 shrink-0" />
-                                    El archivo se subirá automáticamente a Google Drive y se vinculará a la devolución.
+                                    El archivo se enviará directamente a Google Drive y se vinculará a la devolución.
                                 </p>
+                                {updatingStatus && uploadProgress !== null && (
+                                    <DriveUploadProgress progress={uploadProgress} />
+                                )}
                             </div>
                         )}
                     </div>
@@ -601,7 +580,7 @@ export default function DevolucionesList() {
                             className="rounded-lg px-6 bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-200"
                         >
                             {updatingStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                            Guardar Cambios
+                            {updatingStatus ? (uploadProgress === 100 ? 'Confirmando archivo…' : 'Subiendo archivo…') : 'Guardar Cambios'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

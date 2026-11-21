@@ -167,6 +167,9 @@ Route::middleware('auth:sanctum')->group(function () {
     // File Upload
     Route::post('upload-documento', [FileUploadController::class, 'upload']);
     Route::post('delete-documento', [FileUploadController::class, 'delete']);
+    Route::post('file-uploads/resumable', [FileUploadController::class, 'initiate']);
+    Route::post('file-uploads/{uuid}/complete', [FileUploadController::class, 'complete']);
+    Route::post('file-uploads/{uuid}/fail', [FileUploadController::class, 'fail']);
 
     // File Upload Status (polling for background uploads)
     Route::get('file-uploads/{uuid}/status', [FileUploadStatusController::class, 'status']);

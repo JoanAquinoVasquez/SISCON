@@ -22,6 +22,10 @@ class PagoDocente extends Model
     
     protected static function booted()
     {
+        static::creating(function ($pago) {
+            $pago->director_epg_nombre ??= 'Dr. Luis Jaime Collantes Santisteban';
+        });
+
         static::saving(function ($pago) {
             // Si tiene horas teóricas o prácticas (caso FE), el número total de horas es la suma
             if ($pago->horas_teoricas > 0 || $pago->horas_practicas > 0) {
@@ -35,6 +39,8 @@ class PagoDocente extends Model
         'curso_id',
         'programa_id',
         'periodo',
+        'estado',
+        'motivo_sin_efecto',
         'facultad_nombre',
         'director_nombre',
         'coordinador_nombre',
@@ -157,12 +163,16 @@ class PagoDocente extends Model
     // Accessors for consolidated state
     public function getEstadoAttribute()
     {
-        return $this->expedientes()->first()?->estado ?? 'pendiente';
+        return $this->expedientes()->first()?->estado
+            ?? $this->attributes['estado']
+            ?? 'pendiente';
     }
 
     public function setEstadoAttribute($value)
     {
         // When setting state on PagoDocente, update all its related expedientes
         $this->expedientes()->update(['estado' => $value]);
+        // Keep a persistent state for payments that no longer have expedientes.
+        $this->attributes['estado'] = $value;
     }
 }

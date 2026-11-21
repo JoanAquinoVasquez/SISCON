@@ -90,10 +90,16 @@ class PagoDocenteController extends Controller
             $query->where('pagos_docentes.id', $request->id);
         }
 
-        // Filter by estado (via related expedientes)
+        // Filter by related expediente state, or by the stored state when the
+        // payment has no expedientes (for example, after its last one is voided).
         if ($request->has('estado') && $request->estado && $request->estado !== 'todos') {
-            $query->whereHas('expedientes', function ($q) use ($request) {
-                $q->where('estado', $request->estado);
+            $query->where(function ($q) use ($request) {
+                $q->whereHas('expedientes', function ($expedientes) use ($request) {
+                    $expedientes->where('estado', $request->estado);
+                })->orWhere(function ($orphanedPayments) use ($request) {
+                    $orphanedPayments->whereDoesntHave('expedientes')
+                        ->where('pagos_docentes.estado', $request->estado);
+                });
             });
         }
 
@@ -851,11 +857,24 @@ class PagoDocenteController extends Controller
         $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'estado' => 'required|in:pendiente,en_proceso,completado,rechazado,sin_efecto',
             'file' => 'nullable|file|max:256000',
+            'file_upload_uuid' => 'nullable|uuid|exists:file_uploads,uuid',
             'motivo_sin_efecto' => 'required_if:estado,sin_efecto|nullable|string|max:1000',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
+        }
+
+        $directUpload = null;
+        if ($request->filled('file_upload_uuid')) {
+            $directUpload = \App\Models\FileUpload::where('uuid', $request->file_upload_uuid)
+                ->where('uploadable_type', \App\Models\PagoDocente::class)
+                ->where('uploadable_id', $pago->id)
+                ->where('status', 'uploading')
+                ->first();
+            if (!$directUpload) {
+                return response()->json(['message' => 'La sesión de carga no corresponde a este pago.'], 422);
+            }
         }
 
         // Handle motivo_sin_efecto on related expedientes
@@ -877,7 +896,9 @@ class PagoDocenteController extends Controller
 
         // If file is provided, save locally and dispatch background upload
         $uploadUuid = null;
-        if ($request->hasFile('file')) {
+        if ($directUpload) {
+            $uploadUuid = $directUpload->uuid;
+        } elseif ($request->hasFile('file')) {
             try {
                 $file = $request->file('file');
 
@@ -919,7 +940,7 @@ class PagoDocenteController extends Controller
 
         if ($uploadUuid) {
             $response['upload_uuid'] = $uploadUuid;
-            $response['message'] = 'Estado actualizado. El archivo se está subiendo a Google Drive en segundo plano.';
+            $response['message'] = 'Estado actualizado. El archivo se está cargando directamente a Google Drive.';
         }
 
         return response()->json($response);

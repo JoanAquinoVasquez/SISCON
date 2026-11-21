@@ -34,7 +34,9 @@ class FixPagosDocentes extends Command
         $groupedPagos = PagoDocente::with('expedientes')
             ->get()
             ->groupBy(function ($pago) {
-                return $pago->docente_id . '-' . $pago->curso_id . '-' . $pago->periodo;
+                // A course/period can exist in more than one program. Never
+                // merge those payments just because teacher, course and period match.
+                return $pago->docente_id . '-' . $pago->curso_id . '-' . $pago->periodo . '-' . ($pago->programa_id ?? 'global');
             });
 
         $mergedCount = 0;

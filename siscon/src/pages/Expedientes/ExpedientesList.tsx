@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import axios from '@/lib/axios';
+import { failDirectDriveUpload, startDirectDriveUpload, uploadDirectDriveFile } from '@/services/directDriveUpload';
+import { DriveUploadProgress } from '@/components/ui/drive-upload-progress';
+import { getUserFacingError } from '@/lib/user-facing-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
@@ -255,86 +258,40 @@ export default function ExpedientesList() {
   };
 
   const handleSaveEstado = async () => {
+    let uploadUuid: string | null = null;
     try {
       setLoadingEstado(true);
       setUploadProgress(0);
+      const session = estadoForm.file
+        ? await startDirectDriveUpload('expediente', estadoForm.id, estadoForm.file)
+        : null;
+      uploadUuid = session?.upload_uuid ?? null;
 
-      const formData = new FormData();
-      formData.append('estado', estadoForm.estado);
-      if (estadoForm.file) {
-        formData.append('file', estadoForm.file);
-      }
-      if (estadoForm.estado === 'sin_efecto') {
-        formData.append('motivo_sin_efecto', estadoForm.motivo_sin_efecto);
-      }
-
-      const response = await axios.post(`/expedientes/${estadoForm.id}/estado`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        onUploadProgress: (progressEvent) => {
-          if (progressEvent.total) {
-            const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-            setUploadProgress(percentCompleted);
-          }
-        }
+      await axios.post(`/expedientes/${estadoForm.id}/estado`, {
+        estado: estadoForm.estado,
+        ...(estadoForm.estado === 'sin_efecto' ? { motivo_sin_efecto: estadoForm.motivo_sin_efecto } : {}),
+        ...(uploadUuid ? { file_upload_uuid: uploadUuid } : {}),
       });
 
-      // Close modal immediately
-      setIsEstadoOpen(false);
-      setEstadoForm({ ...estadoForm, file: null });
-      refreshExpedientes();
-
-      // If a background upload was started, poll for its status
-      const uploadUuid = response.data?.upload_uuid;
-      if (uploadUuid) {
-        toast.success('Estado actualizado. Subiendo archivo a Google Drive...', { duration: 3000 });
-        pollUploadStatus(uploadUuid);
+      if (session && estadoForm.file) {
+        await uploadDirectDriveFile(session, estadoForm.file, setUploadProgress);
+        toast.success('Archivo subido a Google Drive exitosamente');
       } else {
         toast.success('Estado actualizado exitosamente');
       }
-
+      setIsEstadoOpen(false);
+      setEstadoForm({ ...estadoForm, file: null });
+      refreshExpedientes();
     } catch (error: any) {
-      console.error(error);
-      const serverMsg = error?.response?.data?.message;
-      if (serverMsg) {
-        toast.error(`⚠️ ${serverMsg}`, { duration: 8000 });
-      } else {
-        toast.error('Error al actualizar el estado.');
+      if (uploadUuid) {
+        await failDirectDriveUpload(uploadUuid, getUserFacingError(error, 'La carga no pudo completarse.'));
       }
+      console.error(error);
+      toast.error(getUserFacingError(error, 'No se pudo actualizar el estado. Inténtalo nuevamente.'), { duration: 8000 });
     } finally {
       setLoadingEstado(false);
       setUploadProgress(null);
     }
-  };
-
-  /**
-   * Poll the backend for upload status until completed or failed.
-   */
-  const pollUploadStatus = (uuid: string) => {
-    const toastId = toast.loading('Subiendo archivo a Google Drive en segundo plano...', { duration: Infinity });
-
-    const interval = setInterval(async () => {
-      try {
-        const res = await axios.get(`/file-uploads/${uuid}/status`);
-        const { status, error_message } = res.data;
-
-        if (status === 'completed') {
-          clearInterval(interval);
-          toast.success('Archivo subido a Google Drive exitosamente', { id: toastId, duration: 5000 });
-          refreshExpedientes();
-        } else if (status === 'failed') {
-          clearInterval(interval);
-          toast.error(`Error al subir archivo: ${error_message || 'Error desconocido'}`, { id: toastId, duration: 8000 });
-        }
-        // If still pending/processing, keep polling
-      } catch {
-        // If polling fails, don't kill the interval - might be a transient network error
-      }
-    }, 3000);
-
-    // Safety: stop polling after 10 minutes max
-    setTimeout(() => {
-      clearInterval(interval);
-    }, 600000);
   };
 
   const getEstadoBadge = (estado: string | null) => {
@@ -481,7 +438,9 @@ export default function ExpedientesList() {
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest('.action-buttons')) return;
 
-                      if (exp.tipo_asunto === 'descripcion') {
+                      if (exp.estado === 'sin_efecto') {
+                        handleViewDetail(exp.id);
+                      } else if (exp.tipo_asunto === 'descripcion') {
                         handleViewDetail(exp.id);
                       } else if (exp.tipo_asunto === 'presentacion' || exp.tipo_asunto === 'conformidad') {
                         const searchQuery = exp.pago_docente_id ? '' : (exp.numero_documento || exp.docente_nombre || '');
@@ -856,8 +815,8 @@ export default function ExpedientesList() {
       </Dialog>
 
       {/* Modal de Cambio de Estado */}
-      <Dialog open={isEstadoOpen} onOpenChange={setIsEstadoOpen}>
-        <DialogContent className="sm:max-w-[600px]">
+      <Dialog open={isEstadoOpen} onOpenChange={(open) => { if (!loadingEstado) setIsEstadoOpen(open); }}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7">
           <DialogHeader>
             <DialogTitle>Cambiar Estado de Expediente</DialogTitle>
             <DialogDescription className="text-sm">
@@ -927,7 +886,7 @@ export default function ExpedientesList() {
                     </div>
                     <div className="text-center">
                       <p className="text-sm font-medium text-gray-700">Haz clic o arrastra un archivo</p>
-                      <p className="text-xs text-gray-500 mt-1">PDF, DOCX o Imágenes (máx. 10MB)</p>
+                      <p className="text-xs text-gray-500 mt-1">PDF, DOCX o imágenes (máx. 250 MB)</p>
                     </div>
                     <input
                       id="file-upload"
@@ -950,6 +909,7 @@ export default function ExpedientesList() {
                       variant="ghost"
                       size="icon"
                       onClick={() => setEstadoForm({ ...estadoForm, file: null })}
+                      disabled={loadingEstado}
                       className="text-blue-400 hover:text-red-500 hover:bg-red-50"
                     >
                       <X className="w-4 h-4" />
@@ -959,28 +919,12 @@ export default function ExpedientesList() {
 
                 <p className="text-[11px] text-gray-500 flex items-start gap-1.5 px-1">
                   <CheckCircle className="w-3 h-3 text-green-500 mt-0.5 shrink-0" />
-                  El archivo se subirá automáticamente a Google Drive y se vinculará al expediente.
+                  El archivo se enviará directamente a Google Drive y se vinculará al expediente.
                 </p>
               </div>
             )}
             {loadingEstado && estadoForm.estado === 'completado' && uploadProgress !== null && (
-              <div className="space-y-1.5 px-1 mt-4 p-3.5 bg-blue-50/80 rounded-xl border border-blue-100 shadow-2xs">
-                <div className="flex justify-between text-xs font-semibold text-blue-800">
-                  <span>{uploadProgress < 100 ? `Enviando al servidor (${uploadProgress}%)...` : 'Subiendo a Google Drive, por favor espere...'}</span>
-                  <span>{uploadProgress}%</span>
-                </div>
-                <div className="w-full h-2 bg-blue-200/70 rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-blue-600 transition-all duration-300 rounded-full" 
-                    style={{ width: `${uploadProgress}%` }}
-                  />
-                </div>
-                {uploadProgress === 100 && (
-                  <p className="text-[11px] text-blue-700 font-medium animate-pulse mt-1">
-                    ⏳ Guardando en Google Drive... Los archivos grandes (mayores a 50MB) tardan varios segundos en procesarse. No cierre el modal.
-                  </p>
-                )}
-              </div>
+              <DriveUploadProgress progress={uploadProgress} />
             )}
           </div>
           <div className="flex justify-end gap-3 pt-2">
@@ -998,7 +942,7 @@ export default function ExpedientesList() {
               className="px-6 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-200"
             >
               {loadingEstado ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Actualizar Estado
+              {loadingEstado ? (uploadProgress === 100 ? 'Confirmando archivo…' : 'Subiendo archivo…') : 'Actualizar Estado'}
             </Button>
           </div>
         </DialogContent>

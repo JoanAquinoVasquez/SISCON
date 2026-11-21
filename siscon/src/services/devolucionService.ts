@@ -77,7 +77,7 @@ export const deleteDevolucion = async (id: number) => {
 
 export const updateEstadoDevolucion = async (
   id: number,
-  data: FormData | { estado: string; observaciones?: string },
+  data: FormData | { estado: string; observaciones?: string; file_upload_uuid?: string },
 ) => {
   const response = await api.post<any>(`/devoluciones/${id}/estado`, data);
   return response.data;

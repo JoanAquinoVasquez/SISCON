@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import axios from '../../lib/axios';
+import { failDirectDriveUpload, startDirectDriveUpload, uploadDirectDriveFile } from '../../services/directDriveUpload';
+import { DriveUploadProgress } from '../../components/ui/drive-upload-progress';
+import { getUserFacingError } from '../../lib/user-facing-error';
 import {
   Table,
   TableBody,
@@ -219,6 +222,7 @@ export default function PagosDocentesList() {
   // Modal de Cambio de Estado
   const [isEstadoOpen, setIsEstadoOpen] = useState(false);
   const [loadingEstado, setLoadingEstado] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [estadoForm, setEstadoForm] = useState({
     id: 0,
     estado: 'pendiente',
@@ -287,30 +291,40 @@ export default function PagosDocentesList() {
   };
 
   const handleSaveEstado = async () => {
+    let uploadUuid: string | null = null;
     try {
       setLoadingEstado(true);
-      const formData = new FormData();
-      formData.append('estado', estadoForm.estado);
-      if (estadoForm.file) {
-        formData.append('file', estadoForm.file);
-      }
-      if (estadoForm.estado === 'sin_efecto') {
-        formData.append('motivo_sin_efecto', estadoForm.motivo_sin_efecto);
-      }
+      setUploadProgress(estadoForm.file ? 0 : null);
+      const session = estadoForm.file
+        ? await startDirectDriveUpload('pago_docente', estadoForm.id, estadoForm.file)
+        : null;
+      uploadUuid = session?.upload_uuid ?? null;
 
-      await axios.post(`/pagos-docentes/${estadoForm.id}/actualizar-estado`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+      await axios.post(`/pagos-docentes/${estadoForm.id}/actualizar-estado`, {
+        estado: estadoForm.estado,
+        ...(estadoForm.estado === 'sin_efecto' ? { motivo_sin_efecto: estadoForm.motivo_sin_efecto } : {}),
+        ...(uploadUuid ? { file_upload_uuid: uploadUuid } : {}),
       });
 
-      toast.success('Estado actualizado correctamente');
+      if (session && estadoForm.file) {
+        await uploadDirectDriveFile(session, estadoForm.file, setUploadProgress);
+        toast.success('Archivo subido a Google Drive exitosamente');
+      } else {
+        toast.success('Estado actualizado correctamente');
+      }
+
       setIsEstadoOpen(false);
       setEstadoForm({ id: 0, estado: 'pendiente', file: null, motivo_sin_efecto: '' });
       fetchPagos();
     } catch (error: any) {
+      if (uploadUuid) {
+        await failDirectDriveUpload(uploadUuid, getUserFacingError(error, 'La carga no pudo completarse.'));
+      }
       console.error(error);
-      toast.error(error.response?.data?.message || 'Error al actualizar el estado');
+      toast.error(getUserFacingError(error, 'No se pudo actualizar el estado. Inténtalo nuevamente.'));
     } finally {
       setLoadingEstado(false);
+      setUploadProgress(null);
     }
   };
 
@@ -1101,15 +1115,15 @@ export default function PagosDocentesList() {
       </Dialog>
 
       {/* Modal de Cambio de Estado - Premium Design */}
-      <Dialog open={isEstadoOpen} onOpenChange={setIsEstadoOpen}>
-        <DialogContent className="sm:max-w-[600px]">
+      <Dialog open={isEstadoOpen} onOpenChange={(open) => { if (!loadingEstado) setIsEstadoOpen(open); }}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7">
           <DialogHeader>
             <DialogTitle>Cambiar Estado de Pago</DialogTitle>
             <DialogDescription className="text-sm">
-              Seleccione el nuevo estado para este pago docente. Al marcarlo como <strong>Completado</strong>, deberá adjuntar el documento de sustento final.
+              Selecciona el nuevo estado. Para marcar el pago como <strong>Completado</strong>, adjunta el documento de sustento final.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-6 py-6">
+          <div className="space-y-5 py-4">
             <div className="space-y-2">
               <label htmlFor="estado" className="text-sm font-semibold text-gray-700">
                 Nuevo Estado
@@ -1150,7 +1164,7 @@ export default function PagosDocentesList() {
             {estadoForm.estado === 'completado' && (
               <div className="space-y-3">
                 <label className="text-sm font-semibold text-gray-700">
-                  Documento de Sustento (Opcional)
+                  Documento de Sustento <span className="text-red-600">*</span>
                 </label>
 
                 {!estadoForm.file ? (
@@ -1171,7 +1185,7 @@ export default function PagosDocentesList() {
                     </div>
                     <div className="text-center">
                       <p className="text-sm font-medium text-gray-700">Haz clic o arrastra un archivo</p>
-                      <p className="text-xs text-gray-500 mt-1">PDF, DOCX o Imágenes (máx. 10MB)</p>
+                      <p className="text-xs text-gray-500 mt-1">PDF, DOCX o Imágenes (máx. 250MB)</p>
                     </div>
                     <input
                       id="file-upload-pago"
@@ -1194,6 +1208,7 @@ export default function PagosDocentesList() {
                       variant="ghost"
                       size="icon"
                       onClick={() => setEstadoForm({ ...estadoForm, file: null })}
+                      disabled={loadingEstado}
                       className="text-blue-400 hover:text-red-500 hover:bg-red-50"
                     >
                       <X className="w-4 h-4" />
@@ -1203,8 +1218,11 @@ export default function PagosDocentesList() {
 
                 <p className="text-[11px] text-gray-500 flex items-start gap-1.5 px-1">
                   <CheckCircle className="w-3 h-3 text-green-500 mt-0.5 shrink-0" />
-                  El archivo se subirá automáticamente a Google Drive y se vinculará al pago.
+                  El archivo se enviará directamente a Google Drive y se vinculará al pago.
                 </p>
+                {loadingEstado && uploadProgress !== null && (
+                  <DriveUploadProgress progress={uploadProgress} />
+                )}
               </div>
             )}
           </div>
@@ -1223,7 +1241,7 @@ export default function PagosDocentesList() {
               className="px-6 rounded-lg bg-blue-600 hover:bg-blue-700 shadow-md shadow-blue-200"
             >
               {loadingEstado ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Actualizar Estado
+              {loadingEstado ? (uploadProgress === 100 ? 'Confirmando archivo…' : 'Subiendo archivo…') : 'Actualizar Estado'}
             </Button>
           </div>
         </DialogContent>

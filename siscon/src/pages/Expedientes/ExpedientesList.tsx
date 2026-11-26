@@ -50,6 +50,7 @@ interface Expediente {
   documento_respuesta_nombre?: string | null;
   estado_pago: string | null;
   pago_docente_id: number | null;
+  pago_coordinador_id?: number | null;
   devolucion_id?: number | null;
   fecha_mesa_partes: string;
   programa_nombre: string | null;
@@ -437,6 +438,11 @@ export default function ExpedientesList() {
                     className="cursor-pointer hover:bg-muted/50 transition-colors"
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest('.action-buttons')) return;
+
+                      if (exp.pago_coordinador_id) {
+                        navigate(`/pagos-coordinadores?highlight_id=${exp.pago_coordinador_id}`);
+                        return;
+                      }
 
                       if (exp.estado === 'sin_efecto') {
                         handleViewDetail(exp.id);

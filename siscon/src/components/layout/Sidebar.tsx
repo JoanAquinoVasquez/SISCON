@@ -22,6 +22,7 @@ const menuItems = [
   { icon: Home, label: 'Inicio', path: '/dashboard' },
   { icon: FolderOpen, label: 'Expedientes', path: '/expedientes' },
   { icon: DollarSign, label: 'Pagos Docentes', path: '/pagos-docentes' },
+  { icon: DollarSign, label: 'Pagos Coordinadores', path: '/pagos-coordinadores' },
   { icon: Building2, label: 'Directores', path: '/unidades-posgrado' },
   { icon: ClipboardList, label: 'Coordinadores', path: '/coordinadores' },
   { icon: BookOpen, label: 'Cursos', path: '/cursos' },

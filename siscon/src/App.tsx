@@ -22,6 +22,7 @@ import DevolucionesList from './pages/Devoluciones/DevolucionesList';
 import GestionPlantillas from './pages/Configuracion/GestionPlantillas';
 import UnidadesPosgradoPage from './pages/UnidadesPosgrado';
 import ReportePrograma from './pages/Reportes/ReportePrograma';
+import PagosCoordinadoresPage from './pages/PagosCoordinadores';
 
 function App() {
   const { user } = useAuth();
@@ -67,6 +68,7 @@ function App() {
           <Route path="cursos" element={<ErrorBoundary><CursosPage /></ErrorBoundary>} />
           <Route path="docentes" element={<DocentesPage />} />
           <Route path="coordinadores" element={<CoordinadoresPage />} />
+          <Route path="pagos-coordinadores" element={<ErrorBoundary><PagosCoordinadoresPage /></ErrorBoundary>} />
           <Route path="pagos-docentes" element={
             <ErrorBoundary>
               <PagosDocentesList />

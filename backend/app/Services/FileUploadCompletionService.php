@@ -50,6 +50,19 @@ class FileUploadCompletionService
                 $this->syncPago($pago);
                 return;
 
+            case \App\Models\PagoCoordinador::class:
+                $pago = \App\Models\PagoCoordinador::with('expedientes')->find($upload->uploadable_id);
+                if (!$pago) {
+                    throw new \RuntimeException('El pago de coordinador asociado ya no existe.');
+                }
+                foreach ($pago->expedientes as $expediente) {
+                    $expediente->update([
+                        'documento_respuesta_url' => $driveUrl,
+                        'documento_respuesta_nombre' => $upload->original_name,
+                    ]);
+                }
+                return;
+
             case \App\Models\Devolucion::class:
                 $expedienteIds = $metadata['expediente_ids'] ?? [];
                 if ($expedienteIds) {

@@ -26,6 +26,7 @@ class Expediente extends Model
         'semestre_id',
         'fechas_ensenanza',
         'pago_docente_id',
+        'pago_coordinador_id',
         // Coordinator documents
         // Coordinator documents - REMOVED as they belong to PagoDocente
         // 'numero_oficio_presentacion_coordinador',
@@ -72,6 +73,11 @@ class Expediente extends Model
     public function pagoDocente()
     {
         return $this->belongsTo(PagoDocente::class);
+    }
+
+    public function pagoCoordinador()
+    {
+        return $this->belongsTo(PagoCoordinador::class, 'pago_coordinador_id');
     }
 
     public function programa()

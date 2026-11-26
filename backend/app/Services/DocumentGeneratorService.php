@@ -35,7 +35,7 @@ class DocumentGeneratorService
             } elseif ($tipoDocente === 'externo_enfermeria') {
                 $templateName = 'Resoluciones Plantilla Pago FE DocExt 2025.docx';
             } elseif (str_contains($tipoDocente, 'interno')) {
-                $templateName = 'Resoluciones Plantilla Pago DI 2025.docx';
+                $templateName = 'Resoluciones Plantilla Pago DI 2026-I.docx';
             } else {
                 $templateName = 'Resoluciones Plantilla Pago DE 2026-I.docx';
             }

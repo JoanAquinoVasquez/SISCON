@@ -28,7 +28,7 @@ class ExpedienteController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Expediente::with(['user:id,name,email', 'docente', 'curso', 'pagoDocente', 'semestre.programa.grado']);
+        $query = Expediente::with(['user:id,name,email', 'docente', 'curso', 'pagoDocente', 'pagoCoordinador.coordinador', 'pagoCoordinador.programa', 'semestre.programa.grado']);
 
         // Search by multiple fields including relations (numero_documento, remitente, docente, curso, programa, etc.)
         if ($request->has('search') && $request->search) {
@@ -137,6 +137,9 @@ class ExpedienteController extends Controller
                     ? ($expediente->devolucion->estado ?? null)
                     : ($expediente->pagoDocente->estado ?? null),
                 'pago_docente_id' => $expediente->pago_docente_id,
+                'pago_coordinador_id' => $expediente->pago_coordinador_id,
+                'pago_coordinador_nombre' => $expediente->pagoCoordinador?->coordinador?->nombre_completo,
+                'pago_coordinador_estado' => $expediente->pago_coordinador_id ? 'pendiente' : null,
                 'devolucion_id' => $expediente->devolucion->id ?? null,
                 'persona_devolucion' => $expediente->tipo_asunto === 'devolucion' ? ($expediente->devolucion->persona ?? $expediente->persona_devolucion ?? null) : null,
                 'tipo_devolucion' => $expediente->tipo_asunto === 'devolucion' ? ($expediente->devolucion->tipo_devolucion ?? $expediente->tipo_devolucion ?? null) : null,
@@ -185,6 +188,7 @@ class ExpedienteController extends Controller
             'curso_id' => 'nullable|exists:cursos,id',
             'semestre_id' => 'nullable|exists:semestres,id',
             'fechas_ensenanza' => 'nullable|array',
+            'pago_coordinador_id' => 'nullable|exists:pagos_coordinadores,id',
             // Validación para múltiples docentes-cursos
             'docentes_cursos' => 'nullable|array',
             'docentes_cursos.*.docente_id' => 'required_with:docentes_cursos|exists:docentes,id',
@@ -434,7 +438,7 @@ class ExpedienteController extends Controller
      */
     public function show(string $id)
     {
-        $expediente = Expediente::with(['docente', 'curso', 'pagoDocente', 'semestre.programa.grado', 'devolucion.programa.grado'])->findOrFail($id);
+        $expediente = Expediente::with(['docente', 'curso', 'pagoDocente', 'pagoCoordinador.coordinador', 'pagoCoordinador.programa', 'semestre.programa.grado', 'devolucion.programa.grado'])->findOrFail($id);
 
         return response()->json(['data' => $expediente], 200);
     }
@@ -462,6 +466,7 @@ class ExpedienteController extends Controller
             'curso_id' => 'sometimes|nullable|exists:cursos,id',
             'semestre_id' => 'sometimes|nullable|exists:semestres,id',
             'fechas_ensenanza' => 'sometimes|nullable|array',
+            'pago_coordinador_id' => 'sometimes|nullable|exists:pagos_coordinadores,id',
             'numero_oficio_presentacion_coordinador' => 'sometimes|nullable|string',
             'numero_oficio_presentacion_facultad' => 'sometimes|nullable|string',
             'numero_oficio_conformidad_coordinador' => 'sometimes|nullable|string',

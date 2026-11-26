@@ -1,7 +1,7 @@
 import axios from '../lib/axios';
 import { uploadFileToDriveResumably } from './googleDriveResumableUpload';
 
-export type DirectUploadType = 'expediente' | 'pago_docente' | 'devolucion';
+export type DirectUploadType = 'expediente' | 'pago_docente' | 'pago_coordinador' | 'devolucion';
 
 type UploadSession = {
   upload_uuid: string;

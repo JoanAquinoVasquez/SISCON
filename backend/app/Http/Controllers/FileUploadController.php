@@ -9,6 +9,7 @@ use App\Models\Devolucion;
 use App\Models\Expediente;
 use App\Models\FileUpload;
 use App\Models\PagoDocente;
+use App\Models\PagoCoordinador;
 use App\Services\FileUploadCompletionService;
 use App\Services\GoogleDriveService;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ class FileUploadController extends Controller
     public function initiate(Request $request, GoogleDriveService $drive)
     {
         $validated = $request->validate([
-            'uploadable_type' => 'required|in:expediente,pago_docente,devolucion',
+            'uploadable_type' => 'required|in:expediente,pago_docente,pago_coordinador,devolucion',
             'uploadable_id' => 'required|integer|min:1',
             'original_name' => 'required|string|max:255',
             'size' => 'required|integer|min:1|max:262144000',
@@ -29,6 +30,7 @@ class FileUploadController extends Controller
         $types = [
             'expediente' => Expediente::class,
             'pago_docente' => PagoDocente::class,
+            'pago_coordinador' => PagoCoordinador::class,
             'devolucion' => Devolucion::class,
         ];
         $modelClass = $types[$validated['uploadable_type']];

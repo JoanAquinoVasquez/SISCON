@@ -26,11 +26,16 @@ class PagoCoordinador extends Model
         'orden_servicio',
         'comprobante_pago',
         'nota_abono',
+        'detalle_cursos',
+        'es_excepcional',
+        'estado',
     ];
 
     protected $casts = [
         'anio' => 'integer',
         'importe' => 'decimal:2',
+        'detalle_cursos' => 'array',
+        'es_excepcional' => 'boolean',
     ];
 
     // Relaciones
@@ -42,6 +47,11 @@ class PagoCoordinador extends Model
     public function programa()
     {
         return $this->belongsTo(Programa::class);
+    }
+
+    public function expedientes()
+    {
+        return $this->hasMany(Expediente::class, 'pago_coordinador_id');
     }
 
     // Accessor para periodo completo

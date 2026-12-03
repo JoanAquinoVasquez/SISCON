@@ -45,6 +45,7 @@ interface Expediente {
   curso_tipo?: string;
   periodo: string | null;
   estado: string;
+  comentario_estado?: string | null;
   motivo_sin_efecto?: string | null;
   documento_respuesta_url?: string | null;
   documento_respuesta_nombre?: string | null;
@@ -101,7 +102,8 @@ export default function ExpedientesList() {
     id: 0,
     estado: 'pendiente',
     file: null as File | null,
-    motivo_sin_efecto: ''
+    motivo_sin_efecto: '',
+    comentario_estado: ''
   });
 
   const debouncedSearch = useDebounce(search, 500);
@@ -253,7 +255,8 @@ export default function ExpedientesList() {
       id: exp.id,
       estado: exp.estado || 'pendiente',
       file: null,
-      motivo_sin_efecto: exp.motivo_sin_efecto || ''
+      motivo_sin_efecto: exp.motivo_sin_efecto || '',
+      comentario_estado: exp.comentario_estado || ''
     });
     setIsEstadoOpen(true);
   };
@@ -270,6 +273,9 @@ export default function ExpedientesList() {
 
       await axios.post(`/expedientes/${estadoForm.id}/estado`, {
         estado: estadoForm.estado,
+        comentario_estado: ['para_conocimiento', 'sin_efecto'].includes(estadoForm.estado)
+          ? estadoForm.comentario_estado
+          : null,
         ...(estadoForm.estado === 'sin_efecto' ? { motivo_sin_efecto: estadoForm.motivo_sin_efecto } : {}),
         ...(uploadUuid ? { file_upload_uuid: uploadUuid } : {}),
       });
@@ -667,6 +673,13 @@ export default function ExpedientesList() {
                   </div>
                 )}
 
+                {selectedExpediente.comentario_estado && (
+                  <div className="p-4 bg-violet-50 border border-violet-200 rounded-lg space-y-1">
+                    <p className="text-xs font-bold text-violet-800">Comentario del estado</p>
+                    <p className="text-sm text-violet-950 whitespace-pre-wrap leading-relaxed">{selectedExpediente.comentario_estado}</p>
+                  </div>
+                )}
+
                 {selectedExpediente.documento_respuesta_url && (
                   <div className="p-4 bg-blue-50/80 border border-blue-200 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -865,6 +878,22 @@ export default function ExpedientesList() {
                 <p className="text-[11px] text-gray-500 text-right">
                   {estadoForm.motivo_sin_efecto.length}/1000 caracteres
                 </p>
+              </div>
+            )}
+
+            {['para_conocimiento', 'sin_efecto'].includes(estadoForm.estado) && (
+              <div className="space-y-2">
+                <label htmlFor="comentario_estado" className="text-sm font-semibold text-gray-700">
+                  Comentario
+                </label>
+                <textarea
+                  id="comentario_estado"
+                  value={estadoForm.comentario_estado}
+                  onChange={(e) => setEstadoForm({ ...estadoForm, comentario_estado: e.target.value })}
+                  placeholder="Agregue un comentario para este expediente..."
+                  className="flex w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 min-h-[100px] resize-y"
+                  maxLength={5000}
+                />
               </div>
             )}
 

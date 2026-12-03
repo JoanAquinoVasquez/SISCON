@@ -131,6 +131,7 @@ class ExpedienteController extends Controller
                 'grado_nombre' => $programa->grado->nombre ?? null,
                 'periodo' => $programa->periodo ?? null,
                 'estado' => $expediente->estado,
+                'comentario_estado' => $expediente->comentario_estado,
                 'documento_respuesta_url' => $expediente->documento_respuesta_url,
                 'documento_respuesta_nombre' => $expediente->documento_respuesta_nombre,
                 'estado_pago' => $expediente->tipo_asunto === 'devolucion'
@@ -906,6 +907,7 @@ class ExpedienteController extends Controller
             'file' => 'nullable|file|max:256000',
             'file_upload_uuid' => 'nullable|uuid|exists:file_uploads,uuid',
             'motivo_sin_efecto' => 'required_if:estado,sin_efecto|nullable|string|max:1000',
+            'comentario_estado' => 'nullable|string|max:5000',
         ]);
 
         if ($validator->fails()) {
@@ -917,7 +919,10 @@ class ExpedienteController extends Controller
             ? \App\Models\PagoDocente::find($pagoDocenteIdAnterior)
             : null;
         $pagoEstabaCompletado = $pagoDocenteAnterior?->estado === 'completado';
-        $data = ['estado' => $request->estado];
+        $data = [
+            'estado' => $request->estado,
+            'comentario_estado' => $request->comentario_estado,
+        ];
 
         // Handle motivo_sin_efecto
         if ($request->estado === 'sin_efecto') {

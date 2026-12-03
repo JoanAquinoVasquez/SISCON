@@ -45,6 +45,7 @@ class Expediente extends Model
         'documento_respuesta_url',
         'documento_respuesta_nombre',
         'motivo_sin_efecto',
+        'comentario_estado',
     ];
 
     protected $casts = [

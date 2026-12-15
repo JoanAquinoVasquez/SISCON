@@ -43,6 +43,8 @@ export default function ExpedienteForm() {
   const [numeroOficioPresentacionCoordinador, setNumeroOficioPresentacionCoordinador] = useState('');
   const [numeroOficioConformidadCoordinador, setNumeroOficioConformidadCoordinador] = useState('');
   const [numeroOficioConformidadFacultad, setNumeroOficioConformidadFacultad] = useState('');
+  const [alumnoNombreCompleto, setAlumnoNombreCompleto] = useState('');
+  const [numeroReciboPago, setNumeroReciboPago] = useState('');
 
   // Docente/Curso fields (for presentacion/conformidad)
   const [docente, setDocente] = useState<any>(null);
@@ -205,6 +207,7 @@ export default function ExpedienteForm() {
       if (data.curso) {
         setCurso({
           id: data.curso.id,
+          tipo: data.curso.tipo,
           label: `${data.curso.nombre} (${data.semestre.programa.grado.nombre} en ${data.semestre.programa.nombre} ${data.semestre.programa.periodo}) `,
         });
       }
@@ -213,6 +216,8 @@ export default function ExpedienteForm() {
       setNumeroOficioPresentacionCoordinador(data.pago_docente?.numero_oficio_presentacion_coordinador || '');
       setNumeroOficioConformidadCoordinador(data.pago_docente?.numero_oficio_conformidad_coordinador || '');
       setNumeroOficioConformidadFacultad(data.pago_docente?.numero_oficio_conformidad_facultad || '');
+      setAlumnoNombreCompleto(data.alumno_nombre_completo || '');
+      setNumeroReciboPago(data.numero_recibo_pago || '');
 
       // Devolucion fields
       setPersonaDevolucion(data.persona_devolucion || '');
@@ -340,6 +345,8 @@ export default function ExpedienteForm() {
         remitente: remitente?.nombre || remitente?.label || '',
         tipo_asunto: tipoAsunto,
         descripcion_asunto: tipoAsunto === 'descripcion' ? descripcionAsunto : null,
+        alumno_nombre_completo: tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' ? alumnoNombreCompleto : null,
+        numero_recibo_pago: tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' ? numeroReciboPago : null,
       };
 
       // Si es presentacion/conformidad y usa múltiple, agregar array
@@ -389,6 +396,8 @@ export default function ExpedienteForm() {
         payload.numero_oficio_presentacion_coordinador = tipoAsunto === 'presentacion' ? numeroOficioPresentacionCoordinador : null;
         payload.numero_oficio_conformidad_coordinador = tipoAsunto === 'conformidad' ? numeroOficioConformidadCoordinador : null;
         payload.numero_oficio_conformidad_facultad = tipoAsunto === 'conformidad' ? numeroOficioConformidadFacultad : null;
+        payload.alumno_nombre_completo = tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' ? alumnoNombreCompleto : null;
+        payload.numero_recibo_pago = tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' ? numeroReciboPago : null;
       }
 
       // Devolucion fields
@@ -666,6 +675,29 @@ export default function ExpedienteForm() {
                                 onChange={(e) => setNumeroOficioConformidadCoordinador(e.target.value)}
                                 placeholder="Ej: 002-JEAV"
                                 required={false}
+                              />
+                            </div>
+                          </>
+                        )}
+
+                        {tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' && (
+                          <>
+                            <div>
+                              <Label>Nombre completo del alumno *</Label>
+                              <Input
+                                value={alumnoNombreCompleto}
+                                onChange={(e) => setAlumnoNombreCompleto(e.target.value)}
+                                placeholder="Nombres y apellidos del alumno"
+                                required
+                              />
+                            </div>
+                            <div>
+                              <Label>Número de recibo de pago *</Label>
+                              <Input
+                                value={numeroReciboPago}
+                                onChange={(e) => setNumeroReciboPago(e.target.value)}
+                                placeholder="Número de recibo"
+                                required
                               />
                             </div>
                           </>

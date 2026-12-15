@@ -165,6 +165,8 @@ interface PagoDocente {
     remitente?: string;
     tipo_asunto?: string;
     estado?: string;
+    alumno_nombre_completo?: string | null;
+    numero_recibo_pago?: string | null;
   }>;
 }
 
@@ -961,6 +963,16 @@ export default function PagosDocentesList() {
                         </div>
                         <p className="text-xs text-gray-700 truncate">Doc: {exp.numero_documento}</p>
                         <p className="text-[11px] text-slate-500">Remitente: {exp.remitente}</p>
+                        {exp.tipo_asunto === 'conformidad' && selectedPago.curso?.tipo === 'dirigido' && (
+                          <div className="pt-2 mt-2 border-t border-slate-100 space-y-1">
+                            <p className="text-xs text-gray-700">
+                              <span className="font-semibold">Alumno:</span> {exp.alumno_nombre_completo || 'Sin registrar'}
+                            </p>
+                            <p className="text-xs text-gray-700">
+                              <span className="font-semibold">N° de recibo:</span> {exp.numero_recibo_pago || 'Sin registrar'}
+                            </p>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

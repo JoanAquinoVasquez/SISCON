@@ -121,6 +121,8 @@ class ExpedienteController extends Controller
                 'remitente' => $expediente->remitente,
                 'tipo_asunto' => $expediente->tipo_asunto,
                 'descripcion_asunto' => $expediente->descripcion_asunto,
+                'alumno_nombre_completo' => $expediente->alumno_nombre_completo,
+                'numero_recibo_pago' => $expediente->numero_recibo_pago,
                 'docente_nombre' => $expediente->docente
                     ? "{$expediente->docente->nombres} {$expediente->docente->apellido_paterno} {$expediente->docente->apellido_materno}"
                     : null,
@@ -199,6 +201,8 @@ class ExpedienteController extends Controller
             'docentes_cursos.*.numero_oficio_presentacion_coordinador' => 'nullable|string',
             'docentes_cursos.*.numero_oficio_conformidad_coordinador' => 'nullable|string',
             'numero_oficio_conformidad_facultad' => 'nullable|string',
+            'alumno_nombre_completo' => 'nullable|string|max:255',
+            'numero_recibo_pago' => 'nullable|string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -472,6 +476,8 @@ class ExpedienteController extends Controller
             'numero_oficio_presentacion_facultad' => 'sometimes|nullable|string',
             'numero_oficio_conformidad_coordinador' => 'sometimes|nullable|string',
             'numero_oficio_conformidad_facultad' => 'sometimes|nullable|string',
+            'alumno_nombre_completo' => 'sometimes|nullable|string|max:255',
+            'numero_recibo_pago' => 'sometimes|nullable|string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -1160,6 +1166,7 @@ class ExpedienteController extends Controller
                     return [
                         'id' => $curso->id,
                         'label' => "{$curso->nombre} (Curso Global)",
+                        'tipo' => $curso->tipo,
                         'periodo' => 'Global',
                         'programa_id' => null,
                         'semestre_id' => null,
@@ -1173,6 +1180,7 @@ class ExpedienteController extends Controller
                 return [
                     'id' => $curso->id,
                     'label' => "{$curso->nombre} ({$grado} en {$programa->nombre} - {$semestre->programa->periodo}) [{$facultad}]",
+                    'tipo' => $curso->tipo,
                     'periodo' => $semestre->programa->periodo,
                     'programa_id' => $semestre->programa_id,
                     'semestre_id' => $semestre->id,

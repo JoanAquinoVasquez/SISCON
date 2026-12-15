@@ -21,6 +21,8 @@ class Expediente extends Model
         'remitente',
         'tipo_asunto',
         'descripcion_asunto',
+        'alumno_nombre_completo',
+        'numero_recibo_pago',
         'docente_id',
         'curso_id',
         'semestre_id',

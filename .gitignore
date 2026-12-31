@@ -5,3 +5,8 @@ docker-compose.yml
 .local-tools/
 siscon/.npm-cache/
 siscon/.env.example
+backend/*.txt
+scripts/Registrar-pago-coordinador-Fransk.sql
+scripts/Migracion-pagos-excepcionales-coordinadores.sql
+scripts/Comandos-y-scripts-SISCON-otra-PC.txt
+scripts.zip

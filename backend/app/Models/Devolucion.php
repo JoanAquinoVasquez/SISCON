@@ -60,7 +60,11 @@ class Devolucion extends Model
     // Accessors for consolidated state
     public function getEstadoAttribute()
     {
-        return $this->expedientes()->first()?->estado ?? 'pendiente';
+        $primero = $this->relationLoaded('expedientes')
+            ? $this->expedientes->sortBy('id')->first()
+            : $this->expedientes()->orderBy('id')->first();
+
+        return $primero?->estado ?? 'pendiente';
     }
 
     public function setEstadoAttribute($value)

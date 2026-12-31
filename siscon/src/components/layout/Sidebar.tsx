@@ -73,6 +73,7 @@ export function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
           "border-b border-slate-200 bg-white/50 flex items-center shrink-0 h-20",
           isCollapsed ? "justify-center" : "px-6 justify-between"
         )}>
+          <Link to="/dashboard" onClick={() => setIsMobileOpen(false)} aria-label="SISCON, ir al panel de administración" title="Ir al panel de administración" className="relative flex items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
           <div className={cn("flex items-center gap-3 overflow-hidden transition-all duration-300", isCollapsed ? "w-0 opacity-0" : "w-auto opacity-100")}>
             <div className="w-10 h-14 min-w-[2.5rem] flex items-center justify-center">
               <img src={logo} alt="logo" className="w-full h-full object-cover" />
@@ -89,6 +90,8 @@ export function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
               <img src={logo} alt="logo" className="w-full h-full" />
             </div>
           </div>
+
+          </Link>
 
           {/* Mobile Close Button */}
           <Button

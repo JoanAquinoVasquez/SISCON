@@ -28,7 +28,7 @@ class ExpedienteController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Expediente::with(['user:id,name,email', 'docente', 'curso', 'pagoDocente', 'pagoCoordinador.coordinador', 'pagoCoordinador.programa', 'semestre.programa.grado']);
+        $query = Expediente::with(['user:id,name,email', 'docente', 'curso', 'pagoDocente.expedientes', 'devolucion.expedientes', 'programa.grado', 'pagoCoordinador.coordinador', 'pagoCoordinador.programa', 'semestre.programa.grado']);
 
         // Search by multiple fields including relations (numero_documento, remitente, docente, curso, programa, etc.)
         if ($request->has('search') && $request->search) {
@@ -121,14 +121,14 @@ class ExpedienteController extends Controller
                 'remitente' => $expediente->remitente,
                 'tipo_asunto' => $expediente->tipo_asunto,
                 'descripcion_asunto' => $expediente->descripcion_asunto,
-                'alumno_nombre_completo' => $expediente->alumno_nombre_completo,
-                'numero_recibo_pago' => $expediente->numero_recibo_pago,
                 'docente_nombre' => $expediente->docente
                     ? "{$expediente->docente->nombres} {$expediente->docente->apellido_paterno} {$expediente->docente->apellido_materno}"
                     : null,
                 'docente_titulo_profesional' => $expediente->docente->titulo_profesional ?? null,
                 'curso_nombre' => $expediente->curso->nombre ?? null,
                 'curso_tipo' => $expediente->curso->tipo ?? 'regular',
+                'alumno_nombre_completo' => $expediente->alumno_nombre_completo,
+                'numero_recibo_pago' => $expediente->numero_recibo_pago,
                 'programa_nombre' => $programa->nombre ?? null,
                 'grado_nombre' => $programa->grado->nombre ?? null,
                 'periodo' => $programa->periodo ?? null,
@@ -160,13 +160,8 @@ class ExpedienteController extends Controller
 
     public function usuariosRegistradores()
     {
-        $userIds = Expediente::withTrashed()
-            ->whereNotNull('user_id')
-            ->distinct()
-            ->pluck('user_id');
-
         $users = User::withTrashed()
-            ->whereIn('id', $userIds)
+            ->whereIn('id', Expediente::withTrashed()->whereNotNull('user_id')->select('user_id')->distinct())
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
 
@@ -203,6 +198,8 @@ class ExpedienteController extends Controller
             'numero_oficio_conformidad_facultad' => 'nullable|string',
             'alumno_nombre_completo' => 'nullable|string|max:255',
             'numero_recibo_pago' => 'nullable|string|max:255',
+            'docentes_cursos.*.alumno_nombre_completo' => 'nullable|string|max:255',
+            'docentes_cursos.*.numero_recibo_pago' => 'nullable|string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -230,6 +227,8 @@ class ExpedienteController extends Controller
                         'curso_id' => $dc['curso_id'],
                         'semestre_id' => $dc['semestre_id'],
                         'fechas_ensenanza' => $dc['fechas_ensenanza'],
+                        'alumno_nombre_completo' => $dc['alumno_nombre_completo'] ?? null,
+                        'numero_recibo_pago' => $dc['numero_recibo_pago'] ?? null,
                         'user_id' => auth()->id(),
                     ];
 
@@ -656,6 +655,8 @@ class ExpedienteController extends Controller
                                         'numero_oficio_conformidad_direccion' => $expediente->numero_documento,
                                         'numero_oficio_conformidad_coordinador' => $request->numero_oficio_conformidad_coordinador,
                                         'numero_oficio_conformidad_facultad' => $request->numero_oficio_conformidad_facultad,
+                                        'alumno_nombre_completo' => $expediente->alumno_nombre_completo,
+                                        'numero_recibo_pago' => $expediente->numero_recibo_pago,
                                         'estado' => 'en_proceso',
                                     ];
 
@@ -702,6 +703,8 @@ class ExpedienteController extends Controller
                                             'numero_oficio_conformidad_direccion' => $expediente->numero_documento,
                                             'numero_oficio_conformidad_coordinador' => $request->numero_oficio_conformidad_coordinador,
                                             'numero_oficio_conformidad_facultad' => $request->numero_oficio_conformidad_facultad,
+                                            'alumno_nombre_completo' => $expediente->alumno_nombre_completo,
+                                            'numero_recibo_pago' => $expediente->numero_recibo_pago,
                                             'estado' => 'en_proceso',
                                         ];
 
@@ -1166,7 +1169,6 @@ class ExpedienteController extends Controller
                     return [
                         'id' => $curso->id,
                         'label' => "{$curso->nombre} (Curso Global)",
-                        'tipo' => $curso->tipo,
                         'periodo' => 'Global',
                         'programa_id' => null,
                         'semestre_id' => null,
@@ -1180,7 +1182,6 @@ class ExpedienteController extends Controller
                 return [
                     'id' => $curso->id,
                     'label' => "{$curso->nombre} ({$grado} en {$programa->nombre} - {$semestre->programa->periodo}) [{$facultad}]",
-                    'tipo' => $curso->tipo,
                     'periodo' => $semestre->programa->periodo,
                     'programa_id' => $semestre->programa_id,
                     'semestre_id' => $semestre->id,
@@ -1204,11 +1205,18 @@ class ExpedienteController extends Controller
 
         // Usamos un Switch o If/Else estrictos para los casos especiales
         // Esto evita que "DGA/UA" active también a "DGA-UNPRG"
-        if (stripos($search, '-R') !== false || stripos($search, 'Rectorado') !== false) {
+        if (preg_match('/\\bFIQIA-D\\b/i', $search) || stripos($search, 'FIQIA') !== false) {
             $directores[] = [
-                'id' => 'dr_carpena',
-                'label' => 'Dr. Enrique Wilfredo Carpena Velasquez - Rector',
-                'nombre' => 'Dr. Enrique Wilfredo Carpena Velasquez',
+                'id' => 'fiqia_directora',
+                'label' => 'Dra. Doyle Isabel Benel Fernández - Directora de la Facultad de Ingeniería Química e Industrias Alimentarias (FIQIA)',
+                'nombre' => 'Dra. Doyle Isabel Benel Fernández',
+                'codigo' => 'FIQIA',
+            ];
+        } elseif (stripos($search, '-R') !== false || stripos($search, 'Rectorado') !== false) {
+            $directores[] = [
+                'id' => 'dr_loayza',
+                'label' => 'Dr. Carlos Adolfo Loayza Rivas - Rector',
+                'nombre' => 'Dr. Carlos Adolfo Loayza Rivas',
             ];
         } elseif (stripos($search, '-UT') !== false || stripos($search, 'Unidad de Tesorería') !== false) {
             $directores[] = [

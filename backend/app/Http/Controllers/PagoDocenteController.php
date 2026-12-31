@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\PagoDocente;
+use App\Models\Expediente;
+use App\Models\FileUpload;
 use App\Models\Docente;
 use App\Models\Programa;
 use App\Models\Curso;
@@ -13,15 +15,33 @@ use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Artisan;
 
 class PagoDocenteController extends Controller
 {
+    /** Merge duplicate teacher payments for authenticated users. */
+    public function fixDuplicates(Request $request)
+    {
+        abort_unless(in_array($request->user()?->role, ['admin', 'user'], true), 403, 'No tienes permiso para sincronizar pagos duplicados.');
+
+        try {
+            Artisan::call('pagos:fix-duplicates');
+            return response()->json([
+                'message' => 'Proceso de sincronización completado.',
+                'output' => trim(Artisan::output()),
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Error al corregir pagos docentes duplicados', ['exception' => $e]);
+            return response()->json(['message' => 'No se pudo completar la sincronización.'], 500);
+        }
+    }
+
     /**
      * Display a listing of the resource.
      */
     public function index(Request $request)
     {
-        $query = PagoDocente::with(['docente', 'curso.semestres.programa.facultad', 'curso.semestres.programa.grado', 'expedientes']);
+        $query = PagoDocente::with(['docente', 'programa.facultad', 'programa.grado', 'curso.semestres.programa.facultad', 'curso.semestres.programa.grado', 'expedientes']);
 
         // Search by docente name, DNI, or curso name
         // Search by multiple fields
@@ -117,14 +137,39 @@ class PagoDocenteController extends Controller
         $pagos = $query->latest('pagos_docentes.id')->paginate($perPage);
 
         // Format response with computed fields
-        $pagos->getCollection()->transform(function ($pago) {
+        // Recover legacy upload names in one query for the entire page.
+        $pagoIds = $pagos->getCollection()->pluck('id');
+        $expedienteIds = $pagos->getCollection()->flatMap(fn ($pago) => $pago->expedientes->pluck('id'));
+        $uploads = FileUpload::query()->where('status', 'completed')
+            ->where(function ($query) use ($pagoIds, $expedienteIds) {
+                $query->where(function ($q) use ($pagoIds) {
+                    $q->where('uploadable_type', PagoDocente::class)->whereIn('uploadable_id', $pagoIds);
+                })->orWhere(function ($q) use ($expedienteIds) {
+                    $q->where('uploadable_type', Expediente::class)->whereIn('uploadable_id', $expedienteIds);
+                });
+            })->orderByDesc('id')->get(['id', 'uploadable_type', 'uploadable_id', 'drive_url', 'original_name']);
+        $uploadsPorEntidad = $uploads->groupBy(fn ($upload) => $upload->uploadable_type . ':' . $upload->uploadable_id);
+
+        $pagos->getCollection()->transform(function ($pago) use ($uploadsPorEntidad) {
+            $primero = $pago->expedientes->sortBy('id')->first();
+            $nombreRespuesta = $primero?->documento_respuesta_nombre;
+            if (!$nombreRespuesta) {
+                $candidatos = collect($uploadsPorEntidad->get(PagoDocente::class . ':' . $pago->id, []));
+                foreach ($pago->expedientes as $expediente) {
+                    $candidatos = $candidatos->concat($uploadsPorEntidad->get(Expediente::class . ':' . $expediente->id, []));
+                }
+                $url = $primero?->documento_respuesta_url;
+                $nombreRespuesta = $candidatos->when($url, fn ($items) => $items->where('drive_url', $url))
+                    ->sortByDesc(fn ($item) => $item->id)->first()?->original_name;
+            }
             $programa = $pago->programa;
             if (!$programa) {
                 // Obtener programa que coincida con el periodo del pago, o el primero por defecto
-                $semestre = $pago->curso->semestres->first(function ($s) use ($pago) {
+                $semestres = $pago->curso?->semestres ?? collect();
+                $semestre = $semestres->first(function ($s) use ($pago) {
                     return $s->programa && $s->programa->periodo === $pago->periodo;
                 });
-                $programa = $semestre ? $semestre->programa : ($pago->curso->semestres->first()->programa ?? null);
+                $programa = $semestre ? $semestre->programa : ($semestres->first()?->programa ?? null);
             }
                         return [
                 'id' => $pago->id,
@@ -158,8 +203,8 @@ class PagoDocenteController extends Controller
                 'updated_at' => $pago->updated_at,
                 'facultad_codigo' => $programa->facultad->codigo ?? null,
                 'grado_nombre' => $programa->grado->nombre ?? null,
-                'documento_respuesta_url' => $pago->documento_respuesta_url,
-                'documento_respuesta_nombre' => $pago->documento_respuesta_nombre,
+                'documento_respuesta_url' => $primero?->documento_respuesta_url,
+                'documento_respuesta_nombre' => $nombreRespuesta,
             ];
         });
 
@@ -191,11 +236,15 @@ class PagoDocenteController extends Controller
             'fechas_ensenanza' => 'required|array',
             'numero_informe_final' => 'nullable|string',
             'numero_informe_final_url' => 'nullable|url',
+            'alumno_nombre_completo' => 'nullable|string|max:255',
+            'numero_recibo_pago' => 'nullable|string|max:255',
             'fecha_resolucion_aprobacion' => 'nullable|date',
             'nota_pago_2' => 'nullable|string',
+            'nota_pago_3' => 'nullable|string',
             'fecha_constancia_pago' => 'nullable|date',
             'fecha_nota_pago' => 'nullable|date',
             'fecha_nota_pago_2' => 'nullable|date',
+            'fecha_nota_pago_3' => 'nullable|date',
             'oficio_direccion_exp_docentes' => 'nullable|string',
             'oficio_direccion_exp_docentes_url' => 'nullable|url',
             'numero_oficio_presentacion_direccion' => 'nullable|string',
@@ -282,6 +331,8 @@ class PagoDocenteController extends Controller
             'numero_oficio_presentacion_direccion_url' => 'nullable|url',
             'numero_informe_final' => 'nullable|string',
             'numero_informe_final_url' => 'nullable|url',
+            'alumno_nombre_completo' => 'nullable|string|max:255',
+            'numero_recibo_pago' => 'nullable|string|max:255',
         ]);
 
         if ($validator->fails()) {
@@ -516,6 +567,7 @@ class PagoDocenteController extends Controller
                     'programa_id' => null,
                     'semestre_id' => null,
                     'grado_nombre' => '',
+                    'tipo' => $curso->tipo,
                 ];
             } else {
                 foreach ($curso->semestres as $semestre) {
@@ -537,6 +589,7 @@ class PagoDocenteController extends Controller
                         'programa_id' => $semestre->programa_id,
                         'semestre_id' => $semestre->id,
                         'grado_nombre' => $grado,
+                        'tipo' => $curso->tipo,
                     ];
                 }
             }
@@ -948,8 +1001,8 @@ class PagoDocenteController extends Controller
 
     public function getPeriodos()
     {
-        $periodosPagos = PagoDocente::whereNotNull('periodo')->where('periodo', '!=', '')->pluck('periodo')->toArray();
-        $periodosProgramas = \App\Models\Programa::whereNotNull('periodo')->where('periodo', '!=', '')->pluck('periodo')->toArray();
+        $periodosPagos = PagoDocente::whereNotNull('periodo')->where('periodo', '!=', '')->distinct()->pluck('periodo')->toArray();
+        $periodosProgramas = \App\Models\Programa::whereNotNull('periodo')->where('periodo', '!=', '')->distinct()->pluck('periodo')->toArray();
 
         $merged = array_unique(array_merge($periodosPagos, $periodosProgramas));
         usort($merged, function ($a, $b) {

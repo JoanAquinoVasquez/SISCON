@@ -29,8 +29,8 @@ export default {
                     foreground: "hsl(215.4 16.3% 46.9%)",
                 },
                 accent: {
-                    DEFAULT: "hsl(173 80% 40%)",
-                    foreground: "hsl(0 0% 100%)",
+                    DEFAULT: "hsl(217 91% 95%)",
+                    foreground: "hsl(221 83% 40%)",
                 },
                 card: {
                     DEFAULT: "hsl(0 0% 100%)",

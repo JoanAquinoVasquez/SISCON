@@ -10,11 +10,15 @@ interface DocenteCursoBlockProps {
   curso: any;
   fechasEnsenanza: any[];
   numeroOficioCoordinador: string;
+  alumnoNombreCompleto?: string;
+  numeroReciboPago?: string;
   tipoAsunto: 'presentacion' | 'conformidad';
   onDocenteChange: (value: any) => void;
   onCursoChange: (value: any) => void;
   onFechasChange: (value: any[]) => void;
   onOficioChange: (value: string) => void;
+  onAlumnoNombreChange?: (value: string) => void;
+  onNumeroReciboChange?: (value: string) => void;
   onRemove?: () => void;
   showRemove: boolean;
 }
@@ -25,11 +29,15 @@ export default function DocenteCursoBlock({
   curso,
   fechasEnsenanza,
   numeroOficioCoordinador,
+  alumnoNombreCompleto = '',
+  numeroReciboPago = '',
   tipoAsunto,
   onDocenteChange,
   onCursoChange,
   onFechasChange,
   onOficioChange,
+  onAlumnoNombreChange,
+  onNumeroReciboChange,
   onRemove,
   showRemove
 }: DocenteCursoBlockProps) {
@@ -61,6 +69,19 @@ export default function DocenteCursoBlock({
             placeholder="Buscar docente..."
           />
         </div>
+
+        {tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' && (
+          <>
+            <div>
+              <Label>Nombre completo del alumno</Label>
+              <Input value={alumnoNombreCompleto} onChange={(e) => onAlumnoNombreChange?.(e.target.value)} maxLength={255} />
+            </div>
+            <div>
+              <Label>Número de recibo de pago</Label>
+              <Input value={numeroReciboPago} onChange={(e) => onNumeroReciboChange?.(e.target.value)} maxLength={255} />
+            </div>
+          </>
+        )}
 
         <div>
           <Label>Curso *</Label>

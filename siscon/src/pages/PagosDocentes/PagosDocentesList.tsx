@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import axios from '../../lib/axios';
@@ -16,7 +16,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDebounce } from '@/hooks/useDebounce';
+import { useAuth } from '../../context/AuthContext';
 import { Pagination } from '@/components/ui/pagination';
+import { OptionSelect } from '@/components/ui/option-select';
 import {
   Select,
   SelectContent,
@@ -42,7 +44,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
-  Plus,
   Search,
   Eye,
   Pencil,
@@ -55,6 +56,7 @@ import {
   FileIcon,
   X,
   CheckCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 // Función para formatear fechas en formato legible
@@ -108,6 +110,15 @@ const formatearFechasLegibles = (fechas: string[]): string => {
     .join(', ');
 };
 
+const formatDetailDate = (value?: string): string => {
+  if (!value) return '';
+  // Las fechas de Laravel llegan como ISO UTC; mostrar solo el día guardado
+  // evita incluir hora y zona horaria en el detalle.
+  const dateOnly = value.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  if (dateOnly) return dateOnly;
+  return value;
+};
+
 interface PagoDocente {
   id: number;
   docente_nombre: string;
@@ -127,6 +138,8 @@ interface PagoDocente {
   numero_informe_final?: string;
   numero_informe_final_url?: string;
   numero_recibo_honorario?: string;
+  alumno_nombre_completo?: string;
+  numero_recibo_pago?: string;
   numero_recibo_honorario_url?: string;
   numero_oficio_presentacion_facultad?: string;
   numero_oficio_presentacion_coordinador?: string;
@@ -140,6 +153,17 @@ interface PagoDocente {
   numero_oficio_contabilidad?: string;
   numero_expediente_nota_pago?: string;
   numero_expediente_nota_pago_url?: string;
+  numero_pedido_servicio?: string;
+  orden_servicio?: string;
+  acta_conformidad?: string;
+  numero_exp_siaf?: string;
+  nota_pago?: string;
+  nota_pago_2?: string;
+  nota_pago_3?: string;
+  fecha_nota_pago?: string;
+  fecha_nota_pago_2?: string;
+  fecha_nota_pago_3?: string;
+  fecha_constancia_pago?: string;
   facultad_codigo?: string;
   grado_nombre?: string;
   documento_respuesta_url?: string;
@@ -165,8 +189,6 @@ interface PagoDocente {
     remitente?: string;
     tipo_asunto?: string;
     estado?: string;
-    alumno_nombre_completo?: string | null;
-    numero_recibo_pago?: string | null;
   }>;
 }
 
@@ -180,6 +202,7 @@ interface PaginationData {
 }
 
 export default function PagosDocentesList() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const queryParams = new URLSearchParams(location.search);
@@ -232,7 +255,11 @@ export default function PagosDocentesList() {
     motivo_sin_efecto: ''
   });
 
+  const solicitudPagos = useRef<AbortController | null>(null);
   const fetchPagos = async () => {
+    solicitudPagos.current?.abort();
+    const controller = new AbortController();
+    solicitudPagos.current = controller;
     try {
       setLoading(true);
       const params: any = {
@@ -243,7 +270,8 @@ export default function PagosDocentesList() {
       if (debouncedSearch) params.search = debouncedSearch;
       if (exactIdFilter) params.id = exactIdFilter;
 
-      const response = await axios.get('/pagos-docentes', { params });
+      const response = await axios.get('/pagos-docentes', { params, signal: controller.signal });
+      if (controller.signal.aborted) return;
       setPagos(response.data.data.data);
       setTotalImporte(response.data.total_importe);
       setPagination({
@@ -255,14 +283,15 @@ export default function PagosDocentesList() {
         to: response.data.data.to
       });
     } catch (error) {
-      console.error('Error al cargar pagos:', error);
+      if (!controller.signal.aborted) console.error('Error al cargar pagos:', error);
     } finally {
-      setLoading(false);
+      if (solicitudPagos.current === controller) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchPagos();
+    return () => { solicitudPagos.current?.abort(); };
   }, [page, debouncedSearch, filters, exactIdFilter, perPage]);
 
   const handleDelete = async (id: number) => {
@@ -492,6 +521,21 @@ export default function PagosDocentesList() {
 
   // Exportar Excel
   const [isExporting, setIsExporting] = useState(false);
+  const [isFixingDuplicates, setIsFixingDuplicates] = useState(false);
+  const [isFixDuplicatesOpen, setIsFixDuplicatesOpen] = useState(false);
+  const handleFixDuplicates = async () => {
+    setIsFixingDuplicates(true);
+    try {
+      const response = await axios.post('/pagos-docentes/fix-duplicates');
+      toast.success(response.data.message || 'Sincronización completada');
+      setIsFixDuplicatesOpen(false);
+      await fetchPagos();
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'No se pudo sincronizar los pagos');
+    } finally {
+      setIsFixingDuplicates(false);
+    }
+  };
   const handleExportExcel = async () => {
     setIsExporting(true);
     try {
@@ -545,12 +589,32 @@ export default function PagosDocentesList() {
             {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
             Exportar Excel
           </Button>
-          <Button onClick={() => navigate('/pagos-docentes/nuevo')}>
-            <Plus className="mr-2 h-4 w-4" />
-            Nuevo Pago
-          </Button>
+          {user && ['admin', 'user'].includes(user.role) && (
+            <Button variant="outline" onClick={() => setIsFixDuplicatesOpen(true)} disabled={isFixingDuplicates}>
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Sincronizar duplicados
+            </Button>
+          )}
         </div>
       </div>
+
+      <Dialog open={isFixDuplicatesOpen} onOpenChange={setIsFixDuplicatesOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>¿Sincronizar pagos duplicados?</DialogTitle>
+            <DialogDescription>
+              Se combinarán los pagos repetidos, se reasignarán sus expedientes y se eliminarán los registros duplicados. También se actualizará Google Sheets. Esta acción puede tardar unos minutos.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setIsFixDuplicatesOpen(false)} disabled={isFixingDuplicates}>Cancelar</Button>
+            <Button onClick={handleFixDuplicates} disabled={isFixingDuplicates}>
+              {isFixingDuplicates ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              {isFixingDuplicates ? 'Sincronizando...' : 'Confirmar sincronización'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Filtros */}
       <div className="flex flex-col md:flex-row gap-4 bg-white p-4 rounded-lg border shadow-sm">
@@ -810,7 +874,7 @@ export default function PagosDocentesList() {
 
       {/* Modal de Detalle */}
       <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
-        <DialogContent className="w-[95vw] sm:max-w-4xl lg:max-w-5xl max-h-[90vh] overflow-y-auto p-6 md:p-8">
+        <DialogContent className="w-[96vw] sm:max-w-5xl xl:max-w-7xl max-h-[92dvh] overflow-y-auto p-5 md:p-8">
           <DialogHeader className="border-b pb-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -963,21 +1027,65 @@ export default function PagosDocentesList() {
                         </div>
                         <p className="text-xs text-gray-700 truncate">Doc: {exp.numero_documento}</p>
                         <p className="text-[11px] text-slate-500">Remitente: {exp.remitente}</p>
-                        {exp.tipo_asunto === 'conformidad' && selectedPago.curso?.tipo === 'dirigido' && (
-                          <div className="pt-2 mt-2 border-t border-slate-100 space-y-1">
-                            <p className="text-xs text-gray-700">
-                              <span className="font-semibold">Alumno:</span> {exp.alumno_nombre_completo || 'Sin registrar'}
-                            </p>
-                            <p className="text-xs text-gray-700">
-                              <span className="font-semibold">N° de recibo:</span> {exp.numero_recibo_pago || 'Sin registrar'}
-                            </p>
-                          </div>
-                        )}
                       </div>
                     ))}
                   </div>
                 </div>
               )}
+
+              {/* Documentos recibidos */}
+              <div className="bg-purple-50/70 border border-purple-200 rounded-xl p-5 space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-purple-800">Documentos recibidos</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {selectedPago.curso?.tipo === 'dirigido' && (
+                    <>
+                      {[
+                        ['Nombre completo del alumno', selectedPago.alumno_nombre_completo],
+                        ['Número de recibo de pago', selectedPago.numero_recibo_pago],
+                      ].map(([label, value]) => (
+                        <div key={String(label)} className="rounded-lg border border-purple-100 bg-white p-3">
+                          <span className="block text-[11px] font-bold uppercase text-slate-500">{label}</span>
+                          <span className="mt-1 block break-words text-sm font-semibold text-slate-900">{value || '-'}</span>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                  {[
+                    ['Pedido de Servicio', selectedPago.numero_pedido_servicio],
+                    ['Orden de Servicio', selectedPago.orden_servicio],
+                    ['Acta de Conformidad', selectedPago.acta_conformidad],
+                    ['Expediente SIAF', selectedPago.numero_exp_siaf],
+                    ['Nota de Pago 1', selectedPago.nota_pago],
+                    ['Nota de Pago 2', selectedPago.nota_pago_2],
+                    ['Nota de Pago 3', selectedPago.nota_pago_3],
+                    ['Fecha Nota de Pago 1', selectedPago.fecha_nota_pago],
+                    ['Fecha Nota de Pago 2', selectedPago.fecha_nota_pago_2],
+                    ['Fecha Nota de Pago 3', selectedPago.fecha_nota_pago_3],
+                    ['Fecha Constancia de Pago', selectedPago.fecha_constancia_pago],
+                  ].map(([label, value]) => value ? (
+                    <div key={label} className="rounded-lg border border-purple-100 bg-white p-3">
+                      <span className="block text-[11px] font-bold uppercase text-slate-500">{label}</span>
+                      <span className="mt-1 block break-words text-sm font-semibold text-slate-900">
+                        {String(label).startsWith('Fecha') ? formatDetailDate(String(value)) : value}
+                      </span>
+                    </div>
+                  ) : null)}
+                </div>
+                {selectedPago.numero_expediente_nota_pago_url && (
+                  <a
+                    href={selectedPago.numero_expediente_nota_pago_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg border border-purple-200 bg-white px-4 py-2 text-sm font-semibold text-purple-800 hover:bg-purple-100"
+                  >
+                    <FileText className="h-4 w-4" />
+                    Ver PDF del expediente de nota de pago
+                  </a>
+                )}
+                {!selectedPago.numero_expediente_nota_pago_url && !selectedPago.numero_pedido_servicio && !selectedPago.orden_servicio && !selectedPago.acta_conformidad && !selectedPago.numero_exp_siaf && !selectedPago.nota_pago && !selectedPago.nota_pago_2 && !selectedPago.nota_pago_3 && (
+                  <p className="text-sm text-slate-500">Aún no hay documentos recibidos registrados.</p>
+                )}
+              </div>
 
               {/* Sección 4: Matriz de Documentos Relacionados */}
               <div className="bg-slate-50/80 border border-slate-200 rounded-xl p-5 space-y-4">
@@ -1052,7 +1160,9 @@ export default function PagosDocentesList() {
                     },
                     {
                       label: "Sustento de Pago (Drive)",
-                      value: selectedPago.documento_respuesta_url ? "Ver Documento Sustento" : null,
+                      value: selectedPago.documento_respuesta_url
+                        ? (selectedPago.documento_respuesta_nombre || "Documento de sustento")
+                        : null,
                       action: () => selectedPago.documento_respuesta_url && window.open(selectedPago.documento_respuesta_url, '_blank'),
                       show: selectedPago.estado === 'completado' && !!selectedPago.documento_respuesta_url
                     }
@@ -1140,18 +1250,13 @@ export default function PagosDocentesList() {
               <label htmlFor="estado" className="text-sm font-semibold text-gray-700">
                 Nuevo Estado
               </label>
-              <select
-                id="estado"
-                value={estadoForm.estado}
-                onChange={(e) => setEstadoForm({ ...estadoForm, estado: e.target.value })}
-                className="flex h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-              >
-                <option value="pendiente">Pendiente</option>
-                <option value="en_proceso">En Proceso</option>
-                <option value="completado">Completado</option>
-                <option value="rechazado">Rechazado</option>
-                <option value="sin_efecto">Sin Efecto</option>
-              </select>
+              <OptionSelect id="estado" label="Nuevo estado" value={estadoForm.estado}
+                onValueChange={(value) => setEstadoForm({ ...estadoForm, estado: value })}
+                options={[
+                  { value: 'pendiente', label: 'Pendiente' }, { value: 'en_proceso', label: 'En Proceso' },
+                  { value: 'completado', label: 'Completado' }, { value: 'rechazado', label: 'Rechazado' },
+                  { value: 'sin_efecto', label: 'Sin Efecto' },
+                ]} />
             </div>
 
             {estadoForm.estado === 'sin_efecto' && (

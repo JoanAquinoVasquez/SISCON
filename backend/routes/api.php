@@ -147,6 +147,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Pagos de Docentes - Rutas de búsqueda con prefijo para evitar conflictos
     Route::get('pagos-docentes/buscar-docente', [PagoDocenteController::class, 'buscarDocentes']);
+    Route::post('pagos-docentes/fix-duplicates', [PagoDocenteController::class, 'fixDuplicates']);
     Route::get('pagos-docentes/buscar-programa', [PagoDocenteController::class, 'buscarProgramas']);
     Route::get('pagos-docentes/programa/{id}/datos', [PagoDocenteController::class, 'obtenerDatosPrograma']);
     Route::get('pagos-docentes/periodos', [PagoDocenteController::class, 'getPeriodos']);

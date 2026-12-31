@@ -53,6 +53,8 @@ class PagoDocente extends Model
         'importe_total',
         'importe_letras',
         'fechas_ensenanza',
+        'alumno_nombre_completo',
+        'numero_recibo_pago',
         'numero_informe_final',
         'numero_informe_final_url',
         // Documentos internos
@@ -93,9 +95,11 @@ class PagoDocente extends Model
         'nota_pago',
         'fecha_mesa_partes',
         'nota_pago_2',
+        'nota_pago_3',
         'fecha_constancia_pago',
         'fecha_nota_pago',
         'fecha_nota_pago_2',
+        'fecha_nota_pago_3',
     ];
 
     protected $casts = [
@@ -116,6 +120,7 @@ class PagoDocente extends Model
         'fecha_constancia_pago' => 'date',
         'fecha_nota_pago' => 'date',
         'fecha_nota_pago_2' => 'date',
+        'fecha_nota_pago_3' => 'date',
     ];
 
     // Relaciones
@@ -152,7 +157,36 @@ class PagoDocente extends Model
 
     public function getDocumentoRespuestaNombreAttribute()
     {
-        return $this->expedientes->first()?->documento_respuesta_nombre;
+        $nombre = $this->expedientes->first()?->documento_respuesta_nombre;
+        if ($nombre) {
+            return $nombre;
+        }
+
+        // Some older uploads have the Drive URL on the expediente but did not
+        // persist the display name there. Recover the original uploaded name.
+        $expedienteIds = $this->expedientes->pluck('id');
+        $upload = FileUpload::query()
+            ->where('status', 'completed')
+            ->where(function ($query) use ($expedienteIds) {
+                $query->where(function ($query) {
+                    $query->where('uploadable_type', self::class)
+                        ->where('uploadable_id', $this->id);
+                });
+
+                if ($expedienteIds->isNotEmpty()) {
+                    $query->orWhere(function ($query) use ($expedienteIds) {
+                        $query->where('uploadable_type', Expediente::class)
+                            ->whereIn('uploadable_id', $expedienteIds);
+                    });
+                }
+            })
+            ->when($this->documento_respuesta_url, function ($query, $url) {
+                $query->where('drive_url', $url);
+            })
+            ->latest('id')
+            ->first();
+
+        return $upload?->original_name;
     }
 
     public function expedientes()
@@ -163,7 +197,11 @@ class PagoDocente extends Model
     // Accessors for consolidated state
     public function getEstadoAttribute()
     {
-        return $this->expedientes()->first()?->estado
+        $primero = $this->relationLoaded('expedientes')
+            ? $this->expedientes->sortBy('id')->first()
+            : $this->expedientes()->orderBy('id')->first();
+
+        return $primero?->estado
             ?? $this->attributes['estado']
             ?? 'pendiente';
     }

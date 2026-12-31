@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from './button';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { OptionSelect } from './option-select';
 
 interface PaginationProps {
   currentPage: number;
@@ -206,17 +207,10 @@ export function Pagination({
         {perPage !== undefined && onPerPageChange && (
           <div className="flex items-center gap-1.5">
             <span className="text-xs text-slate-500 font-medium">Filas:</span>
-            <select
-              value={perPage}
-              onChange={(e) => onPerPageChange(parseInt(e.target.value, 10))}
-              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary cursor-pointer transition-all"
-            >
-              <option value={10}>10</option>
-              <option value={15}>15</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
+            <OptionSelect label="Filas por página" value={String(perPage)}
+              onValueChange={(value) => onPerPageChange(parseInt(value, 10))}
+              className="h-8 w-[72px] rounded-md border-slate-200 px-2 text-xs font-semibold text-slate-700 focus:ring-1 focus:ring-primary"
+              options={[10, 15, 25, 50, 100].map((value) => ({ value: String(value), label: String(value) }))} />
           </div>
         )}
       </div>

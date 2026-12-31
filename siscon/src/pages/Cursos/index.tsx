@@ -38,7 +38,7 @@ import { cn } from '../../lib/utils';
 const GRADO_COLORS: Record<string, string> = {
   Maestría: 'bg-blue-100 text-blue-700 border-blue-200',
   Doctorado: 'bg-purple-100 text-purple-700 border-purple-200',
-  'Segunda Especialidad': 'bg-emerald-100 text-emerald-700 border-emerald-200',
+  'Segunda Especialidad': 'bg-indigo-100 text-indigo-700 border-indigo-200',
 };
 
 function gradoBadgeClass(nombre?: string) {
@@ -602,14 +602,14 @@ export default function CursosPage() {
           <CardHeader className="pb-3 shrink-0 border-b">
             <div className="flex items-center justify-between">
               <CardTitle className="text-base flex items-center gap-2">
-                <BookMarked className="h-4 w-4 text-emerald-600" />
+                <BookMarked className="h-4 w-4 text-blue-600" />
                 Cursos
               </CardTitle>
               {selectedSemestre && (
                 <Button
                   id="btn-nuevo-curso"
                   size="sm"
-                  className="h-7 gap-1 text-xs bg-emerald-600 hover:bg-emerald-700"
+                  className="h-7 gap-1 text-xs bg-blue-600 hover:bg-blue-700"
                   onClick={() => {
                     setEditingCurso(null);
                     setIsCursoFormOpen(true);
@@ -639,7 +639,7 @@ export default function CursosPage() {
               </div>
             ) : loadingCursos ? (
               <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
-                <div className="animate-spin h-4 w-4 border-b-2 border-emerald-600 rounded-full mr-2" />
+                <div className="animate-spin h-4 w-4 border-b-2 border-blue-600 rounded-full mr-2" />
                 Cargando...
               </div>
             ) : cursos.length === 0 ? (
@@ -648,7 +648,7 @@ export default function CursosPage() {
                 <p className="text-sm">No hay cursos en este semestre</p>
                 <Button
                   size="sm"
-                  className="gap-1 text-xs bg-emerald-600 hover:bg-emerald-700"
+                  className="gap-1 text-xs bg-blue-600 hover:bg-blue-700"
                   onClick={() => {
                     setEditingCurso(null);
                     setIsCursoFormOpen(true);
@@ -663,7 +663,7 @@ export default function CursosPage() {
                 {cursos.map((c) => (
                   <li
                     key={c.id}
-                    className="flex items-start justify-between px-3 py-2.5 rounded-lg border border-slate-100 bg-white hover:border-emerald-200 hover:bg-emerald-50 transition-all group"
+                    className="flex items-start justify-between px-3 py-2.5 rounded-lg border border-slate-100 bg-white hover:border-blue-200 hover:bg-blue-50 transition-all group"
                     id={`curso-${c.id}`}
                   >
                     <div className="flex-1 min-w-0">

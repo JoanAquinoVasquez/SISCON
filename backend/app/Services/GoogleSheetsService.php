@@ -94,10 +94,9 @@ class GoogleSheetsService
             $mesPago = $meses[$mesIndex] ?? '';
         }
 
-        $notaPago = $pago->nota_pago;
-        if ($pago->nota_pago_2) {
-            $notaPago .= "\n" . $pago->nota_pago_2;
-        }
+        $notaPago = collect([$pago->nota_pago, $pago->nota_pago_2, $pago->nota_pago_3])
+            ->filter()
+            ->implode("\n");
 
         $fechas = $this->formatFechasEnsenanza($pago->fechas_ensenanza);
 

@@ -10,7 +10,7 @@ const statusStyles: Record<string, string> = {
   finalizado: 'border-green-200 bg-green-100 text-green-800 hover:bg-green-200',
   rechazado: 'border-red-200 bg-red-100 text-red-800 hover:bg-red-200',
   sin_efecto: 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200',
-  para_conocimiento: 'border-cyan-200 bg-cyan-100 text-cyan-800 hover:bg-cyan-200',
+  para_conocimiento: 'border-blue-200 bg-blue-100 text-blue-800 hover:bg-blue-200',
 };
 
 const statusLabels: Record<string, string> = {

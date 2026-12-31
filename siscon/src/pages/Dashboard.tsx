@@ -62,7 +62,15 @@ const ESTADO_CONFIG: Record<string, { label: string; color: string; bg: string; 
   en_proceso: { label: 'En Proceso', color: 'text-blue-600', bg: 'bg-blue-50', icon: Clock },
   completado: { label: 'Completado', color: 'text-green-600', bg: 'bg-green-50', icon: CheckCircle2 },
   rechazado: { label: 'Rechazado', color: 'text-red-600', bg: 'bg-red-50', icon: XCircle },
+  sin_efecto: { label: 'Sin efecto', color: 'text-slate-600', bg: 'bg-slate-100', icon: XCircle },
+  para_conocimiento: { label: 'Para conocimiento', color: 'text-blue-600', bg: 'bg-blue-50', icon: FileText },
+  observado: { label: 'Observado', color: 'text-orange-600', bg: 'bg-orange-50', icon: AlertCircle },
+  aprobado: { label: 'Aprobado', color: 'text-indigo-600', bg: 'bg-indigo-50', icon: CheckCircle2 },
 };
+
+const ESTADOS_EXPEDIENTES = ['pendiente', 'en_proceso', 'completado', 'rechazado', 'sin_efecto', 'para_conocimiento'];
+const ESTADOS_PAGOS = ['pendiente', 'en_proceso', 'completado', 'rechazado', 'sin_efecto'];
+const ESTADOS_DEVOLUCIONES = ['pendiente', 'en_proceso', 'completado', 'rechazado'];
 
 const TIPO_ASUNTO_LABEL: Record<string, string> = {
   presentacion: 'Presentación',
@@ -113,10 +121,12 @@ function EstadoBadge({ estado }: { estado: string }) {
   );
 }
 
-function SectionEstados({ title, total, porEstado, icon: Icon, gradient }: {
+function SectionEstados({ title, total, porEstado, estados, icon: Icon, gradient }: {
   title: string; total: number; porEstado: Record<string, number>;
+  estados: string[];
   icon: React.ElementType; gradient: string;
 }) {
+  const claves = [...new Set([...estados, ...Object.keys(porEstado)])];
   return (
     <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
       <div className="flex items-center gap-3 mb-4">
@@ -129,14 +139,15 @@ function SectionEstados({ title, total, porEstado, icon: Icon, gradient }: {
         </div>
       </div>
       <div className="space-y-2">
-        {Object.entries(ESTADO_CONFIG).map(([key, cfg]) => {
+        {claves.map((key) => {
+          const cfg = ESTADO_CONFIG[key] ?? { label: key, color: 'text-slate-600', bg: 'bg-slate-50', icon: Activity };
           const count = porEstado[key] ?? 0;
           const pctVal = total > 0 ? Math.round(count / total * 100) : 0;
           const IconE = cfg.icon;
           return (
             <div key={key} className="flex items-center gap-2">
               <IconE className={`h-4 w-4 ${cfg.color} shrink-0`} />
-              <span className="text-sm text-slate-600 w-24 shrink-0">{cfg.label}</span>
+              <span className="text-sm text-slate-600 w-32 shrink-0">{cfg.label}</span>
               <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
                 <div
                   className={`h-full rounded-full bg-gradient-to-r ${gradient}`}
@@ -211,10 +222,10 @@ export function Dashboard() {
               icon={Building2} gradient="from-purple-400 to-pink-500" bg="bg-purple-50" />
             <StatCard title="Cursos" value={data?.catalogo.cursos_total ?? 0}
               subtitle="Total en catálogo"
-              icon={BookOpen} gradient="from-green-400 to-emerald-500" bg="bg-green-50" />
+              icon={BookOpen} gradient="from-blue-400 to-indigo-500" bg="bg-blue-50" />
             <StatCard title="Usuarios" value={0}
               subtitle="Acceso al sistema"
-              icon={Users} gradient="from-blue-400 to-cyan-500" bg="bg-blue-50" />
+              icon={Users} gradient="from-blue-400 to-indigo-500" bg="bg-blue-50" />
           </>
         )}
       </div>
@@ -233,7 +244,7 @@ export function Dashboard() {
               icon={Activity} gradient="from-amber-400 to-orange-500" bg="bg-amber-50" />
             <StatCard title="Tasa de Completado" value={pct(data?.expedientes.tasa_completado ?? 0)}
               subtitle="Expedientes completados"
-              icon={TrendingUp} gradient="from-green-500 to-teal-500" bg="bg-green-50" />
+              icon={TrendingUp} gradient="from-blue-500 to-indigo-500" bg="bg-blue-50" />
             <StatCard title="Pagos Docentes" value={data?.pagos_docentes.total ?? 0}
               subtitle={`${data?.pagos_docentes.sin_expediente ?? 0} sin expediente`}
               icon={Layers} gradient="from-violet-400 to-purple-600" bg="bg-violet-50" />
@@ -253,7 +264,7 @@ export function Dashboard() {
               icon={DollarSign} gradient="from-blue-500 to-indigo-600" bg="bg-blue-50" />
             <StatCard title="Importe Pagado" value={fmt(data?.resumen_financiero.total_pagado ?? 0)}
               subtitle={`${data?.resumen_financiero.porcentaje_ejecucion ?? 0}% de ejecución`}
-              icon={CheckCircle2} gradient="from-teal-400 to-cyan-500" bg="bg-teal-50" />
+              icon={CheckCircle2} gradient="from-blue-400 to-indigo-500" bg="bg-blue-50" />
             <StatCard title="Pendiente de Pago" value={fmt(data?.resumen_financiero.total_pendiente ?? 0)}
               subtitle="Monto por procesar"
               icon={Clock} gradient="from-amber-400 to-orange-500" bg="bg-amber-50" />
@@ -313,12 +324,15 @@ export function Dashboard() {
           <>
             <SectionEstados title="Expedientes" total={data?.expedientes.total ?? 0}
               porEstado={data?.expedientes.por_estado ?? {}}
+              estados={ESTADOS_EXPEDIENTES}
               icon={FileText} gradient="from-indigo-400 to-blue-500" />
             <SectionEstados title="Pagos Docentes" total={data?.pagos_docentes.total ?? 0}
               porEstado={data?.pagos_docentes.por_estado ?? {}}
+              estados={ESTADOS_PAGOS}
               icon={GraduationCap} gradient="from-violet-400 to-purple-600" />
             <SectionEstados title="Devoluciones" total={data?.devoluciones.total ?? 0}
               porEstado={data?.devoluciones.por_estado ?? {}}
+              estados={ESTADOS_DEVOLUCIONES}
               icon={RotateCcw} gradient="from-rose-400 to-red-500" />
           </>
         )}
@@ -370,7 +384,7 @@ export function Dashboard() {
                 { key: 'Internos', color: 'from-violet-400 to-purple-500', dot: 'bg-violet-400' },
                 { key: 'Internos FE', color: 'from-fuchsia-400 to-pink-500', dot: 'bg-fuchsia-400' },
                 { key: 'Externos', color: 'from-blue-400 to-indigo-500', dot: 'bg-blue-400' },
-                { key: 'Externos FE', color: 'from-cyan-400 to-teal-500', dot: 'bg-cyan-400' },
+                { key: 'Externos FE', color: 'from-blue-400 to-indigo-500', dot: 'bg-blue-400' },
               ].map(({ key, color, dot }) => {
                 const count = (data?.pagos_docentes.por_hoja as Record<string, number>)?.[key] ?? 0;
                 const total = data?.pagos_docentes.total ?? 1;
@@ -457,7 +471,7 @@ export function Dashboard() {
       {isLoading ? <Skeleton className="h-52" /> : (
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
           <div className="flex items-center gap-2 mb-4">
-            <Activity className="h-5 w-5 text-emerald-500" />
+            <Activity className="h-5 w-5 text-blue-500" />
             <h3 className="font-semibold text-slate-800">Actividad Reciente</h3>
             <span className="ml-auto text-xs text-slate-400">Últimos 7 días</span>
           </div>

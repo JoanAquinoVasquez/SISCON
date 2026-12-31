@@ -193,10 +193,9 @@ class PagoDocenteSheet implements FromCollection, WithHeadings, WithMapping, Wit
 
         $fechas = $this->formatFechasEnsenanza($pago->fechas_ensenanza);
 
-        $notaPago = $pago->nota_pago;
-        if ($pago->nota_pago_2) {
-            $notaPago .= "\n" . $pago->nota_pago_2;
-        }
+        $notaPago = collect([$pago->nota_pago, $pago->nota_pago_2, $pago->nota_pago_3])
+            ->filter()
+            ->implode("\n");
 
         if (strpos($this->tipoDocente, 'externo') !== false) {
             $mesPago = '';

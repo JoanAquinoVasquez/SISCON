@@ -12,6 +12,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Card } from '@/components/ui/card';
+import { OptionSelect } from '@/components/ui/option-select';
 import {
   Plus, Search,
   Loader2,
@@ -119,6 +120,7 @@ export default function ExpedientesList() {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
 
     const fetchExpedientes = async () => {
       try {
@@ -130,7 +132,7 @@ export default function ExpedientesList() {
         if (tipoCurso && tipoCurso !== 'todos') params.tipo_curso = tipoCurso;
         if (userId) params.user_id = userId;
 
-        const response = await axios.get('/expedientes', { params });
+        const response = await axios.get('/expedientes', { params, signal: controller.signal });
 
         if (active) {
           setExpedientes(response.data.data);
@@ -142,7 +144,7 @@ export default function ExpedientesList() {
           });
         }
       } catch (error) {
-        console.error('Error al cargar expedientes:', error);
+        if (active) console.error('Error al cargar expedientes:', error);
       } finally {
         if (active) {
           setLoading(false);
@@ -154,6 +156,7 @@ export default function ExpedientesList() {
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [debouncedSearch, tipoAsunto, estado, tipoCurso, userId, currentPage, perPage, fetchId]);
 
@@ -356,51 +359,30 @@ export default function ExpedientesList() {
               />
             </div>
           </div>
-          <select
-            value={tipoAsunto}
-            onChange={(e) => { setTipoAsunto(e.target.value); setCurrentPage(1); }}
-            className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="">Todos los tipos</option>
-            <option value="descripcion">Descripción</option>
-            <option value="presentacion">Presentación</option>
-            <option value="conformidad">Conformidad</option>
-            <option value="devolucion">Devolución</option>
-          </select>
-          <select
-            value={userId}
-            disabled={loadingRegistradores}
-            onChange={(e) => { setUserId(e.target.value); setCurrentPage(1); }}
-            aria-label="Filtrar por persona que registró"
-            className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <option value="">Todos los registradores</option>
-            {loadingRegistradores && <option value="" disabled>Cargando personas…</option>}
-            {!loadingRegistradores && registradores.length === 0 && <option value="" disabled>Sin registradores</option>}
-            {registradores.map((person) => <option key={person.id} value={person.id}>{person.name}{person.email ? ` — ${person.email}` : ''}</option>)}
-          </select>
-          <select
-            value={tipoCurso}
-            onChange={(e) => { setTipoCurso(e.target.value); setCurrentPage(1); }}
-            className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="todos">Todos los Cursos</option>
-            <option value="regular">Curso Regular</option>
-            <option value="dirigido">Curso Dirigido</option>
-          </select>
-          <select
-            value={estado}
-            onChange={(e) => { setEstado(e.target.value); setCurrentPage(1); }}
-            className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="">Todos los estados</option>
-            <option value="pendiente">Pendiente</option>
-            <option value="en_proceso">En Proceso</option>
-            <option value="completado">Completado</option>
-            <option value="rechazado">Rechazado</option>
-            <option value="sin_efecto">Sin Efecto</option>
-            <option value="para_conocimiento">Para Conocimiento</option>
-          </select>
+          <OptionSelect label="Tipo de asunto" value={tipoAsunto}
+            onValueChange={(value) => { setTipoAsunto(value); setCurrentPage(1); }}
+            options={[
+              { value: '', label: 'Todos los tipos' }, { value: 'descripcion', label: 'Descripción' },
+              { value: 'presentacion', label: 'Presentación' }, { value: 'conformidad', label: 'Conformidad' },
+              { value: 'devolucion', label: 'Devolución' },
+            ]} />
+          <OptionSelect label="Filtrar por persona que registró" value={userId} disabled={loadingRegistradores}
+            onValueChange={(value) => { setUserId(value); setCurrentPage(1); }}
+            options={[
+              { value: '', label: loadingRegistradores ? 'Cargando personas…' : 'Todos los registradores' },
+              ...registradores.map((person) => ({ value: String(person.id), label: `${person.name}${person.email ? ` — ${person.email}` : ''}` })),
+            ]} />
+          <OptionSelect label="Tipo de curso" value={tipoCurso}
+            onValueChange={(value) => { setTipoCurso(value); setCurrentPage(1); }}
+            options={[{ value: 'todos', label: 'Todos los Cursos' }, { value: 'regular', label: 'Curso Regular' }, { value: 'dirigido', label: 'Curso Dirigido' }]} />
+          <OptionSelect label="Estado del expediente" value={estado}
+            onValueChange={(value) => { setEstado(value); setCurrentPage(1); }}
+            options={[
+              { value: '', label: 'Todos los estados' }, { value: 'pendiente', label: 'Pendiente' },
+              { value: 'en_proceso', label: 'En Proceso' }, { value: 'completado', label: 'Completado' },
+              { value: 'rechazado', label: 'Rechazado' }, { value: 'sin_efecto', label: 'Sin Efecto' },
+              { value: 'para_conocimiento', label: 'Para Conocimiento' },
+            ]} />
         </div>
       </Card>
 
@@ -726,9 +708,9 @@ export default function ExpedientesList() {
                       </span>
                     </div>
 
-                    <div className="bg-emerald-50 p-3.5 rounded-lg border border-emerald-200">
-                      <span className="text-xs text-emerald-700 font-bold block mb-1 uppercase tracking-wide">Importe a Devolver</span>
-                      <span className="text-lg font-bold text-emerald-900">
+                    <div className="bg-blue-50 p-3.5 rounded-lg border border-blue-200">
+                      <span className="text-xs text-blue-700 font-bold block mb-1 uppercase tracking-wide">Importe a Devolver</span>
+                      <span className="text-lg font-bold text-blue-900">
                         S/ {Number(selectedExpediente.devolucion?.importe || selectedExpediente.importe_devolucion || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
@@ -808,6 +790,20 @@ export default function ExpedientesList() {
                       )}
                     </div>
 
+                    {selectedExpediente.tipo_asunto === 'conformidad' &&
+                      (selectedExpediente.curso?.tipo || selectedExpediente.curso_tipo) === 'dirigido' && (
+                        <>
+                          <div className="bg-white p-3.5 rounded-lg border border-slate-200/80">
+                            <span className="text-xs text-slate-500 font-semibold block mb-1">Nombre completo del alumno</span>
+                            <span className="text-sm font-semibold text-gray-900 break-words">{selectedExpediente.alumno_nombre_completo || '-'}</span>
+                          </div>
+                          <div className="bg-white p-3.5 rounded-lg border border-slate-200/80">
+                            <span className="text-xs text-slate-500 font-semibold block mb-1">Número de recibo de pago</span>
+                            <span className="text-sm font-semibold text-gray-900 break-words">{selectedExpediente.numero_recibo_pago || '-'}</span>
+                          </div>
+                        </>
+                      )}
+
                     {selectedExpediente.pagoDocente && (
                       <div className="bg-blue-50 p-3.5 rounded-lg border border-blue-200 flex items-center justify-between">
                         <div>
@@ -847,19 +843,13 @@ export default function ExpedientesList() {
               <label htmlFor="estado" className="text-sm font-semibold text-gray-700">
                 Nuevo Estado
               </label>
-              <select
-                id="estado"
-                value={estadoForm.estado}
-                onChange={(e) => setEstadoForm({ ...estadoForm, estado: e.target.value })}
-                className="flex h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-              >
-                <option value="pendiente">Pendiente</option>
-                <option value="en_proceso">En Proceso</option>
-                <option value="completado">Completado</option>
-                <option value="rechazado">Rechazado</option>
-                <option value="sin_efecto">Sin Efecto</option>
-                <option value="para_conocimiento">Para Conocimiento</option>
-              </select>
+              <OptionSelect id="estado" label="Nuevo estado" value={estadoForm.estado}
+                onValueChange={(value) => setEstadoForm({ ...estadoForm, estado: value })}
+                options={[
+                  { value: 'pendiente', label: 'Pendiente' }, { value: 'en_proceso', label: 'En Proceso' },
+                  { value: 'completado', label: 'Completado' }, { value: 'rechazado', label: 'Rechazado' },
+                  { value: 'sin_efecto', label: 'Sin Efecto' }, { value: 'para_conocimiento', label: 'Para Conocimiento' },
+                ]} />
             </div>
 
             {estadoForm.estado === 'sin_efecto' && (

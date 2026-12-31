@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { SelectConBusqueda } from '../../components/ui/select-con-busqueda';
+import { OptionSelect } from '../../components/ui/option-select';
 import { CalendarioMultiple } from '../../components/ui/calendario-multiple';
 import { FileUpload } from '../../components/ui/file-upload';
 import { Tabs, TabPanel } from '../../components/ui/tabs';
@@ -23,6 +24,7 @@ interface Curso {
   label: string;
   periodo: string;
   programa_id: number;
+  tipo?: 'regular' | 'dirigido';
 }
 
 interface DatosCurso {
@@ -139,12 +141,17 @@ export default function PagoDocenteForm() {
   const [pedidoServicio, setPedidoServicio] = useState('');
   const [ordenServicio, setOrdenServicio] = useState('');
   const [actaConformidad, setActaConformidad] = useState('');
+  const [alumnoNombreCompleto, setAlumnoNombreCompleto] = useState('');
+  const [numeroReciboPago, setNumeroReciboPago] = useState('');
   const [numeroExpSiaf, setNumeroExpSiaf] = useState('');
   const [notaPago, setNotaPago] = useState('');
   const [notaPago2, setNotaPago2] = useState('');
+  const [notaPago3, setNotaPago3] = useState('');
+  const [cantidadNotasPagoInterno, setCantidadNotasPagoInterno] = useState(1);
   const [fechaConstanciaPago, setFechaConstanciaPago] = useState('');
   const [fechaNotaPago, setFechaNotaPago] = useState('');
   const [fechaNotaPago2, setFechaNotaPago2] = useState('');
+  const [fechaNotaPago3, setFechaNotaPago3] = useState('');
 
   // Documentos internos
   const [docInterno, setDocInterno] = useState({
@@ -250,7 +257,8 @@ export default function PagoDocenteForm() {
             id: compositeId,
             label: `${data.curso.nombre}`,
             periodo: data.periodo,
-            programa_id: 0 // No longer needed
+            programa_id: 0, // No longer needed
+            tipo: data.curso.tipo,
           });
 
           setPeriodo(data.periodo);
@@ -270,13 +278,18 @@ export default function PagoDocenteForm() {
           setPedidoServicio(data.numero_pedido_servicio || '');
           setOrdenServicio(data.orden_servicio || '');
           setActaConformidad(data.acta_conformidad || '');
+          setAlumnoNombreCompleto(data.alumno_nombre_completo || '');
+          setNumeroReciboPago(data.numero_recibo_pago || '');
           setNumeroExpSiaf(data.numero_exp_siaf || '');
           setNumeroExpSiaf(data.numero_exp_siaf || '');
           setNotaPago(data.nota_pago || '');
           setNotaPago2(data.nota_pago_2 || '');
+          setNotaPago3(data.nota_pago_3 || '');
+          setCantidadNotasPagoInterno(data.nota_pago_3 ? 3 : data.nota_pago_2 ? 2 : 1);
           setFechaConstanciaPago(formatDateForInput(data.fecha_constancia_pago));
           setFechaNotaPago(formatDateForInput(data.fecha_nota_pago));
           setFechaNotaPago2(formatDateForInput(data.fecha_nota_pago_2));
+          setFechaNotaPago3(formatDateForInput(data.fecha_nota_pago_3));
 
           // Siempre poblar documentos internos (disponibles para todos los tipos)
           setDocInterno({
@@ -475,12 +488,16 @@ export default function PagoDocenteForm() {
         numero_pedido_servicio: pedidoServicio,
         orden_servicio: ordenServicio,
         acta_conformidad: actaConformidad,
+        alumno_nombre_completo: alumnoNombreCompleto || null,
+        numero_recibo_pago: numeroReciboPago || null,
         numero_exp_siaf: numeroExpSiaf,
         nota_pago: notaPago,
         nota_pago_2: notaPago2,
+        nota_pago_3: notaPago3,
         fecha_constancia_pago: fechaConstanciaPago,
         fecha_nota_pago: fechaNotaPago,
         fecha_nota_pago_2: fechaNotaPago2,
+        fecha_nota_pago_3: fechaNotaPago3,
         ...(docente?.tipo_docente?.includes('interno') ? {
           ...docInterno,
           numero_resolucion_pago: docInterno.numero_resolucion_pago,
@@ -895,14 +912,9 @@ export default function PagoDocenteForm() {
                     </div>
                     <div>
                       <Label>¿Retención del 8%? *</Label>
-                      <select
-                        value={docExterno.tiene_retencion_8_porciento ? 'si' : 'no'}
-                        onChange={(e) => setDocExterno({ ...docExterno, tiene_retencion_8_porciento: e.target.value === 'si' })}
-                        className="flex h-9 w-full rounded-md border border-input bg-white px-3 py-1 text-sm"
-                      >
-                        <option value="no">No</option>
-                        <option value="si">Sí</option>
-                      </select>
+                      <OptionSelect label="¿Retención del 8%?" value={docExterno.tiene_retencion_8_porciento ? 'si' : 'no'}
+                        onValueChange={(value) => setDocExterno({ ...docExterno, tiene_retencion_8_porciento: value === 'si' })}
+                        options={[{ value: 'no', label: 'No' }, { value: 'si', label: 'Sí' }]} />
                     </div>
                   </div>
                 )}
@@ -982,6 +994,18 @@ export default function PagoDocenteForm() {
             <div className="bg-purple-50 p-6 rounded-lg">
               <h3 className="text-2xl font-semibold text-purple-800 mb-6">📬 Documentos Recibidos</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                {curso?.tipo === 'dirigido' && (
+                  <>
+                    <div>
+                      <Label className="text-sm">Nombre completo del alumno</Label>
+                      <Input value={alumnoNombreCompleto} onChange={(e) => setAlumnoNombreCompleto(e.target.value)} maxLength={255} className="h-9" />
+                    </div>
+                    <div>
+                      <Label className="text-sm">Número de recibo de pago</Label>
+                      <Input value={numeroReciboPago} onChange={(e) => setNumeroReciboPago(e.target.value)} maxLength={255} className="h-9" />
+                    </div>
+                  </>
+                )}
                 <div>
                   <Label className="text-sm">Orden de Servicio</Label>
                   <Input
@@ -1011,7 +1035,7 @@ export default function PagoDocenteForm() {
                 </div>
                 <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4 mt-2">
                   <div>
-                    <Label className="text-sm">Nota de Pago (S/. {docExterno.tiene_retencion_8_porciento ? (0.92 * importeTotal).toFixed(2) : importeTotal.toFixed(2)})</Label>
+                    <Label className="text-sm">{docente?.tipo_docente?.includes('interno') ? 'Nota de Pago 1 (opcional)' : `Nota de Pago (S/. ${docExterno.tiene_retencion_8_porciento ? (0.92 * importeTotal).toFixed(2) : importeTotal.toFixed(2)})`}</Label>
                     <Input
                       value={notaPago}
                       placeholder="0001"
@@ -1019,8 +1043,20 @@ export default function PagoDocenteForm() {
                       className="h-9"
                     />
                   </div>
+                  {docente?.tipo_docente?.includes('interno') && cantidadNotasPagoInterno >= 2 && (
+                    <div>
+                      <Label className="text-sm">Nota de Pago 2 (opcional)</Label>
+                      <Input value={notaPago2} placeholder="0002" onChange={(e) => setNotaPago2(e.target.value)} className="h-9" />
+                    </div>
+                  )}
+                  {docente?.tipo_docente?.includes('interno') && cantidadNotasPagoInterno >= 3 && (
+                    <div>
+                      <Label className="text-sm">Nota de Pago 3 (opcional)</Label>
+                      <Input value={notaPago3} placeholder="0003" onChange={(e) => setNotaPago3(e.target.value)} className="h-9" />
+                    </div>
+                  )}
                   <div>
-                    <Label className="text-sm">Fecha Emisión Nota de Pago</Label>
+                    <Label className="text-sm">{docente?.tipo_docente?.includes('interno') ? 'Fecha Nota de Pago 1 (opcional)' : 'Fecha Emisión Nota de Pago'}</Label>
                     <Input
                       type="date"
                       value={fechaNotaPago}
@@ -1028,6 +1064,41 @@ export default function PagoDocenteForm() {
                       className="h-9"
                     />
                   </div>
+                  {docente?.tipo_docente?.includes('interno') && cantidadNotasPagoInterno >= 2 && (
+                    <div>
+                      <Label className="text-sm">Fecha Nota de Pago 2 (opcional)</Label>
+                      <Input type="date" value={fechaNotaPago2} onChange={(e) => setFechaNotaPago2(e.target.value)} className="h-9" />
+                    </div>
+                  )}
+                  {docente?.tipo_docente?.includes('interno') && cantidadNotasPagoInterno >= 3 && (
+                    <div>
+                      <Label className="text-sm">Fecha Nota de Pago 3 (opcional)</Label>
+                      <Input type="date" value={fechaNotaPago3} onChange={(e) => setFechaNotaPago3(e.target.value)} className="h-9" />
+                    </div>
+                  )}
+                  {docente?.tipo_docente?.includes('interno') && (
+                    <div className="md:col-span-3 flex gap-2">
+                      {cantidadNotasPagoInterno < 3 && (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setCantidadNotasPagoInterno((count) => Math.min(3, count + 1))}>
+                          Agregar nota de pago
+                        </Button>
+                      )}
+                      {cantidadNotasPagoInterno > 1 && (
+                        <Button type="button" variant="ghost" size="sm" onClick={() => {
+                          if (cantidadNotasPagoInterno === 3) {
+                            setNotaPago3('');
+                            setFechaNotaPago3('');
+                          } else {
+                            setNotaPago2('');
+                            setFechaNotaPago2('');
+                          }
+                          setCantidadNotasPagoInterno((count) => Math.max(1, count - 1));
+                        }}>
+                          Quitar última nota
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   {docente?.tipo_docente?.includes('externo') && docExterno.tiene_retencion_8_porciento && (
                     <>
                       <div>

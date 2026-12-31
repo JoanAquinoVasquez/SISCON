@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabPanel } from '@/components/ui/tabs';
 import { SelectConBusqueda } from '@/components/ui/select-con-busqueda';
+import { OptionSelect } from '@/components/ui/option-select';
 import { ComboboxEditable } from '@/components/ui/combobox-editable';
 import { CalendarioMultiple } from '@/components/ui/calendario-multiple';
 import { ArrowLeft, Plus, Loader2 } from 'lucide-react';
@@ -43,13 +44,13 @@ export default function ExpedienteForm() {
   const [numeroOficioPresentacionCoordinador, setNumeroOficioPresentacionCoordinador] = useState('');
   const [numeroOficioConformidadCoordinador, setNumeroOficioConformidadCoordinador] = useState('');
   const [numeroOficioConformidadFacultad, setNumeroOficioConformidadFacultad] = useState('');
-  const [alumnoNombreCompleto, setAlumnoNombreCompleto] = useState('');
-  const [numeroReciboPago, setNumeroReciboPago] = useState('');
 
   // Docente/Curso fields (for presentacion/conformidad)
   const [docente, setDocente] = useState<any>(null);
   const [curso, setCurso] = useState<any>(null);
   const [fechasEnsenanza, setFechasEnsenanza] = useState<any[]>([]);
+  const [alumnoNombreCompleto, setAlumnoNombreCompleto] = useState('');
+  const [numeroReciboPago, setNumeroReciboPago] = useState('');
 
   // Multiple docentes-cursos (for exceptional cases)
   const [docentesCursos, setDocentesCursos] = useState<any[]>([]);
@@ -207,17 +208,17 @@ export default function ExpedienteForm() {
       if (data.curso) {
         setCurso({
           id: data.curso.id,
-          tipo: data.curso.tipo,
           label: `${data.curso.nombre} (${data.semestre.programa.grado.nombre} en ${data.semestre.programa.nombre} ${data.semestre.programa.periodo}) `,
+          tipo: data.curso.tipo,
         });
       }
 
       setFechasEnsenanza(data.fechas_ensenanza || []);
+      setAlumnoNombreCompleto(data.alumno_nombre_completo || data.pago_docente?.alumno_nombre_completo || '');
+      setNumeroReciboPago(data.numero_recibo_pago || data.pago_docente?.numero_recibo_pago || '');
       setNumeroOficioPresentacionCoordinador(data.pago_docente?.numero_oficio_presentacion_coordinador || '');
       setNumeroOficioConformidadCoordinador(data.pago_docente?.numero_oficio_conformidad_coordinador || '');
       setNumeroOficioConformidadFacultad(data.pago_docente?.numero_oficio_conformidad_facultad || '');
-      setAlumnoNombreCompleto(data.alumno_nombre_completo || '');
-      setNumeroReciboPago(data.numero_recibo_pago || '');
 
       // Devolucion fields
       setPersonaDevolucion(data.persona_devolucion || '');
@@ -246,6 +247,8 @@ export default function ExpedienteForm() {
       docente: null,
       curso: null,
       fechas_ensenanza: [],
+      alumno_nombre_completo: '',
+      numero_recibo_pago: '',
       numero_oficio_coordinador: ''
     }]);
   };
@@ -271,6 +274,8 @@ export default function ExpedienteForm() {
         docente,
         curso,
         fechas_ensenanza: fechasEnsenanza,
+        alumno_nombre_completo: alumnoNombreCompleto,
+        numero_recibo_pago: numeroReciboPago,
         numero_oficio_coordinador: tipoAsunto === 'presentacion' ? numeroOficioPresentacionCoordinador : numeroOficioConformidadCoordinador
       }]);
     } else {
@@ -278,6 +283,8 @@ export default function ExpedienteForm() {
         docente: null,
         curso: null,
         fechas_ensenanza: [],
+        alumno_nombre_completo: '',
+        numero_recibo_pago: '',
         numero_oficio_coordinador: ''
       }]);
     }
@@ -345,8 +352,6 @@ export default function ExpedienteForm() {
         remitente: remitente?.nombre || remitente?.label || '',
         tipo_asunto: tipoAsunto,
         descripcion_asunto: tipoAsunto === 'descripcion' ? descripcionAsunto : null,
-        alumno_nombre_completo: tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' ? alumnoNombreCompleto : null,
-        numero_recibo_pago: tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' ? numeroReciboPago : null,
       };
 
       // Si es presentacion/conformidad y usa múltiple, agregar array
@@ -367,6 +372,8 @@ export default function ExpedienteForm() {
             curso_id: cursoId,
             semestre_id: semestreId,
             fechas_ensenanza: dc.fechas_ensenanza || [],
+            alumno_nombre_completo: dc.alumno_nombre_completo || null,
+            numero_recibo_pago: dc.numero_recibo_pago || null,
           };
 
           if (tipoAsunto === 'presentacion') {
@@ -393,11 +400,11 @@ export default function ExpedienteForm() {
         payload.curso_id = cursoId;
         payload.semestre_id = semestreId;
         payload.fechas_ensenanza = fechasEnsenanza;
+        payload.alumno_nombre_completo = alumnoNombreCompleto || null;
+        payload.numero_recibo_pago = numeroReciboPago || null;
         payload.numero_oficio_presentacion_coordinador = tipoAsunto === 'presentacion' ? numeroOficioPresentacionCoordinador : null;
         payload.numero_oficio_conformidad_coordinador = tipoAsunto === 'conformidad' ? numeroOficioConformidadCoordinador : null;
         payload.numero_oficio_conformidad_facultad = tipoAsunto === 'conformidad' ? numeroOficioConformidadFacultad : null;
-        payload.alumno_nombre_completo = tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' ? alumnoNombreCompleto : null;
-        payload.numero_recibo_pago = tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' ? numeroReciboPago : null;
       }
 
       // Devolucion fields
@@ -602,11 +609,15 @@ export default function ExpedienteForm() {
                             curso={dc.curso}
                             fechasEnsenanza={dc.fechas_ensenanza}
                             numeroOficioCoordinador={dc.numero_oficio_coordinador}
+                            alumnoNombreCompleto={dc.alumno_nombre_completo}
+                            numeroReciboPago={dc.numero_recibo_pago}
                             tipoAsunto={tipoAsunto}
                             onDocenteChange={(value) => actualizarDocenteCurso(index, 'docente', value)}
                             onCursoChange={(value) => actualizarDocenteCurso(index, 'curso', value)}
                             onFechasChange={(value) => actualizarDocenteCurso(index, 'fechas_ensenanza', value)}
                             onOficioChange={(value) => actualizarDocenteCurso(index, 'numero_oficio_coordinador', value)}
+                            onAlumnoNombreChange={(value) => actualizarDocenteCurso(index, 'alumno_nombre_completo', value)}
+                            onNumeroReciboChange={(value) => actualizarDocenteCurso(index, 'numero_recibo_pago', value)}
                             onRemove={docentesCursos.length > 1 ? () => eliminarDocenteCurso(index) : undefined}
                             showRemove={docentesCursos.length > 1}
                           />
@@ -677,29 +688,18 @@ export default function ExpedienteForm() {
                                 required={false}
                               />
                             </div>
-                          </>
-                        )}
-
-                        {tipoAsunto === 'conformidad' && curso?.tipo === 'dirigido' && (
-                          <>
-                            <div>
-                              <Label>Nombre completo del alumno *</Label>
-                              <Input
-                                value={alumnoNombreCompleto}
-                                onChange={(e) => setAlumnoNombreCompleto(e.target.value)}
-                                placeholder="Nombres y apellidos del alumno"
-                                required
-                              />
-                            </div>
-                            <div>
-                              <Label>Número de recibo de pago *</Label>
-                              <Input
-                                value={numeroReciboPago}
-                                onChange={(e) => setNumeroReciboPago(e.target.value)}
-                                placeholder="Número de recibo"
-                                required
-                              />
-                            </div>
+                            {curso?.tipo === 'dirigido' && (
+                              <>
+                                <div>
+                                  <Label>Nombre completo del alumno</Label>
+                                  <Input value={alumnoNombreCompleto} onChange={(e) => setAlumnoNombreCompleto(e.target.value)} maxLength={255} />
+                                </div>
+                                <div>
+                                  <Label>Número de recibo de pago</Label>
+                                  <Input value={numeroReciboPago} onChange={(e) => setNumeroReciboPago(e.target.value)} maxLength={255} />
+                                </div>
+                              </>
+                            )}
                           </>
                         )}
 
@@ -754,19 +754,12 @@ export default function ExpedienteForm() {
                       {/* Proceso de admisión se llena automáticamente del programa */}
                       <div>
                         <Label>Tipo de Devolución *</Label>
-                        <select
-                          value={tipoDevolucion}
-                          onChange={(e) => setTipoDevolucion(e.target.value)}
-                          className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
-                          required
-                        >
-                          <option value="">Seleccione...</option>
-                          <option value="inscripcion">Derecho de Inscripción</option>
-                          <option value="idiomas">Idiomas</option>
-                          <option value="grados_titulos">Grados y Títulos</option>
-                          <option value="certificado_estudios">Certificado de Estudios</option>
-                          <option value="otros">Otros</option>
-                        </select>
+                        <OptionSelect label="Tipo de devolución" value={tipoDevolucion}
+                          onValueChange={setTipoDevolucion} options={[
+                            { value: '', label: 'Seleccione...' }, { value: 'inscripcion', label: 'Derecho de Inscripción' },
+                            { value: 'idiomas', label: 'Idiomas' }, { value: 'grados_titulos', label: 'Grados y Títulos' },
+                            { value: 'certificado_estudios', label: 'Certificado de Estudios' }, { value: 'otros', label: 'Otros' },
+                          ]} />
                       </div>
                       <div>
                         <Label>Importe *</Label>

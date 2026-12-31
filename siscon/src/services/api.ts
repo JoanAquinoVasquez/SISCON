@@ -39,7 +39,24 @@ export class ApiService {
       const error = await response
         .json()
         .catch(() => ({ message: "Error desconocido" }));
-      throw new Error(error.message || `HTTP ${response.status}`);
+
+      // Laravel suele devolver los errores de validación en `errors`, sin
+      // incluir `message`. Usa el primero para que el toast explique el 422.
+      const validationMessages = error.errors
+        ? Object.entries(error.errors as Record<string, unknown>)
+            .flatMap(([field, messages]) =>
+              (Array.isArray(messages) ? messages : [messages]).map((message) => {
+                if (field === "codigo" && String(message).toLowerCase().includes("already been taken")) {
+                  return "El código del curso ya está registrado. Usa otro código.";
+                }
+                return String(message);
+              }),
+            )
+        : [];
+
+      throw new Error(
+        validationMessages[0] || error.message || `HTTP ${response.status}`,
+      );
     }
 
     return response.json();

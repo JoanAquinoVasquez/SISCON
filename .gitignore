@@ -1,3 +1,7 @@
 CONTEXT.md
 scripts/respaldo-siscon.token
 scripts/respaldo-siscon.config.json
+docker-compose.yml
+.local-tools/
+siscon/.npm-cache/
+siscon/.env.example

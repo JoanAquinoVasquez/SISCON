@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use App\Models\Expediente;
 use App\Models\PagoDocente;
 use App\Models\Devolucion;
@@ -17,15 +18,22 @@ class DashboardController extends Controller
 {
     public function stats()
     {
+        $datos = Cache::remember('dashboard:stats:v2', 30, fn () => $this->calcularEstadisticas());
+
+        return response()->json($datos);
+    }
+
+    private function calcularEstadisticas(): array
+    {
         // ─────────────────────────────────────────
         // 1. EXPEDIENTES
         // ─────────────────────────────────────────
-        $expedientesTotal = Expediente::count();
-
         $expedientesPorEstado = Expediente::select('estado', DB::raw('count(*) as total'))
             ->groupBy('estado')
             ->pluck('total', 'estado')
             ->toArray();
+
+        $expedientesTotal = array_sum($expedientesPorEstado);
 
         $expedientesPorTipoAsunto = Expediente::select('tipo_asunto', DB::raw('count(*) as total'))
             ->groupBy('tipo_asunto')
@@ -46,8 +54,9 @@ class DashboardController extends Controller
         $expedientesUltimos30Dias = Expediente::where('created_at', '>=', Carbon::now()->subDays(30))->count();
 
         // Expedientes creados este mes
-        $expedientesEsteMes = Expediente::whereMonth('created_at', Carbon::now()->month)
-            ->whereYear('created_at', Carbon::now()->year)
+        $inicioMes = Carbon::now()->startOfMonth();
+        $expedientesEsteMes = Expediente::where('created_at', '>=', $inicioMes)
+            ->where('created_at', '<', $inicioMes->copy()->addMonth())
             ->count();
 
         // ─────────────────────────────────────────
@@ -56,24 +65,15 @@ class DashboardController extends Controller
         // 2. Pagos Docentes
         $totalPagos = PagoDocente::count();
         
-        $pagosPorEstado = DB::table('pagos_docentes')
-            ->join('expedientes', 'expedientes.pago_docente_id', '=', 'pagos_docentes.id')
-            ->whereNull('pagos_docentes.deleted_at')
-            ->whereNull('expedientes.deleted_at')
-            ->select('expedientes.estado', DB::raw('count(distinct pagos_docentes.id) as total'))
-            ->groupBy('expedientes.estado')
-            ->get()
-            ->pluck('total', 'estado')
-            ->toArray();
+        // Use the same consolidated state as the payment accessor, once per payment.
+        $pagosPorEstado = $this->estadosConsolidados('pagos_docentes', 'pago_docente_id', true);
 
         $importeTotal = PagoDocente::sum('importe_total');
         
-        $importePagado = DB::table('pagos_docentes')
-            ->join('expedientes', 'expedientes.pago_docente_id', '=', 'pagos_docentes.id')
-            ->where('expedientes.estado', 'completado')
-            ->whereNull('pagos_docentes.deleted_at')
-            ->whereNull('expedientes.deleted_at')
-            ->sum('pagos_docentes.importe_total');
+        // Sum each payment once, even when it has multiple completed expedientes.
+        $importePagado = PagoDocente::whereHas('expedientes', function ($query) {
+            $query->where('estado', 'completado');
+        })->sum('importe_total');
 
         $pagosSinExpediente = PagoDocente::doesntHave('expedientes')->count();
 
@@ -87,8 +87,9 @@ class DashboardController extends Controller
 
         $pagosRaw = DB::table('pagos_docentes')
             ->join('docentes', 'pagos_docentes.docente_id', '=', 'docentes.id')
-            ->select('docentes.tipo_docente', 'pagos_docentes.facultad_nombre')
+            ->select('docentes.tipo_docente', 'pagos_docentes.facultad_nombre', DB::raw('count(*) as total'))
             ->whereNull('pagos_docentes.deleted_at')
+            ->groupBy('docentes.tipo_docente', 'pagos_docentes.facultad_nombre')
             ->get();
 
         $pagosPorHoja = ['Internos' => 0, 'Internos FE' => 0, 'Externos' => 0, 'Externos FE' => 0];
@@ -96,9 +97,9 @@ class DashboardController extends Controller
             $tipo = strtolower($p->tipo_docente ?? '');
             $esFE = str_contains($p->facultad_nombre ?? '', 'Enfermería');
             if (str_contains($tipo, 'interno')) {
-                $esFE ? $pagosPorHoja['Internos FE']++ : $pagosPorHoja['Internos']++;
+                $pagosPorHoja[$esFE ? 'Internos FE' : 'Internos'] += $p->total;
             } elseif (str_contains($tipo, 'externo')) {
-                $esFE ? $pagosPorHoja['Externos FE']++ : $pagosPorHoja['Externos']++;
+                $pagosPorHoja[$esFE ? 'Externos FE' : 'Externos'] += $p->total;
             }
         }
 
@@ -106,22 +107,12 @@ class DashboardController extends Controller
         $totalDevoluciones = Devolucion::count();
         $importeTotalDevoluciones = Devolucion::sum('importe');
 
-        $importePagadoDevoluciones = DB::table('devoluciones')
-            ->join('expedientes', 'expedientes.devolucion_id', '=', 'devoluciones.id')
-            ->where('expedientes.estado', 'completado')
-            ->whereNull('devoluciones.deleted_at')
-            ->whereNull('expedientes.deleted_at')
-            ->sum('devoluciones.importe');
+        // A devolución can also have multiple expedientes; count its amount once.
+        $importePagadoDevoluciones = Devolucion::whereHas('expedientes', function ($query) {
+            $query->where('estado', 'completado');
+        })->sum('importe');
 
-        $devolucionesPorEstado = DB::table('devoluciones')
-            ->join('expedientes', 'expedientes.devolucion_id', '=', 'devoluciones.id')
-            ->whereNull('devoluciones.deleted_at')
-            ->whereNull('expedientes.deleted_at')
-            ->select('expedientes.estado', DB::raw('count(distinct devoluciones.id) as total'))
-            ->groupBy('expedientes.estado')
-            ->get()
-            ->pluck('total', 'estado')
-            ->toArray();
+        $devolucionesPorEstado = $this->estadosConsolidados('devoluciones', 'devolucion_id');
 
         $devolucionesPorTipo = Devolucion::select('tipo_devolucion', DB::raw('count(*) as total'))
             ->groupBy('tipo_devolucion')
@@ -179,7 +170,7 @@ class DashboardController extends Controller
             ->limit(5)
             ->get();
 
-        return response()->json([
+        return [
             'resumen_financiero' => [
                 'total_general' => $totalGeneral,
                 'total_pagado' => $totalPagado,
@@ -223,6 +214,34 @@ class DashboardController extends Controller
             'reciente' => [
                 'expedientes' => $expedientesRecientes,
             ],
-        ]);
+        ];
+    }
+
+    private function estadosConsolidados(string $tabla, string $foreignKey, bool $tieneEstado = false): array
+    {
+        $relacionado = DB::table('expedientes')
+            ->select('estado')
+            ->whereColumn("expedientes.{$foreignKey}", "{$tabla}.id")
+            ->whereNull('expedientes.deleted_at')
+            ->orderBy('expedientes.id')
+            ->limit(1);
+
+        $registros = DB::table($tabla)
+            ->whereNull("{$tabla}.deleted_at")
+            ->selectSub($relacionado, 'estado_relacionado');
+
+        if ($tieneEstado) {
+            $registros->addSelect("{$tabla}.estado as estado_guardado");
+        }
+
+        $estado = $tieneEstado
+            ? "COALESCE(estado_relacionado, estado_guardado, 'pendiente')"
+            : "COALESCE(estado_relacionado, 'pendiente')";
+
+        return DB::query()->fromSub($registros, 'registros')
+            ->selectRaw("{$estado} as estado, count(*) as total")
+            ->groupByRaw($estado)
+            ->pluck('total', 'estado')
+            ->toArray();
     }
 }

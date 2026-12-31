@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import axios from '../../lib/axios';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
+import { OptionSelect } from '@/components/ui/option-select';
 import { Tabs, TabPanel } from '../../components/ui/tabs';
 import {
   BarChart3,
@@ -385,7 +386,7 @@ export default function ReportePrograma() {
     <div className="space-y-6 w-full">
       {/* Page Header */}
       <div className="flex items-center gap-3 px-3 md:px-4">
-        <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg shadow-emerald-500/30">
+        <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-500/30">
           <BarChart3 className="h-6 w-6 text-white" />
         </div>
         <div>
@@ -497,7 +498,7 @@ export default function ReportePrograma() {
                   id="btn-generar-reporte"
                   onClick={handleExport}
                   disabled={!selectedPrograma || isExporting}
-                  className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white shadow-lg shadow-emerald-500/30 px-6 py-2.5 text-sm font-medium transition-all duration-200 hover:shadow-xl hover:shadow-emerald-500/40 disabled:opacity-50 disabled:shadow-none"
+                  className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white shadow-lg shadow-blue-500/30 px-6 py-2.5 text-sm font-medium transition-all duration-200 hover:shadow-xl hover:shadow-blue-500/40 disabled:opacity-50 disabled:shadow-none"
                 >
                   {isExporting ? (
                     <>
@@ -531,17 +532,9 @@ export default function ReportePrograma() {
                       <Calendar className="h-4 w-4 text-blue-500" />
                       Mes de Pago
                     </label>
-                    <select
-                      value={selectedMonth}
-                      onChange={(e) => setSelectedMonth(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-800 hover:bg-slate-50 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm"
-                    >
-                      {MESES.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
+                    <OptionSelect label="Mes de pago" value={selectedMonth} onValueChange={setSelectedMonth}
+                      className="h-11 rounded-xl border-slate-200 px-3 text-slate-800 shadow-sm"
+                      options={MESES} />
                   </div>
 
                   {/* Year Selector */}
@@ -550,17 +543,9 @@ export default function ReportePrograma() {
                       <Calendar className="h-4 w-4 text-purple-500" />
                       Año de Pago
                     </label>
-                    <select
-                      value={selectedYear}
-                      onChange={(e) => setSelectedYear(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-800 hover:bg-slate-50 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-sm"
-                    >
-                      {ANOS.map((y) => (
-                        <option key={y.value} value={y.value}>
-                          {y.label}
-                        </option>
-                      ))}
-                    </select>
+                    <OptionSelect label="Año de pago" value={selectedYear} onValueChange={setSelectedYear}
+                      className="h-11 rounded-xl border-slate-200 px-3 text-slate-800 shadow-sm"
+                      options={ANOS} />
                   </div>
                 </div>
               </div>
@@ -584,7 +569,7 @@ export default function ReportePrograma() {
                   id="btn-generar-reporte-cuarta"
                   onClick={handleExportCuarta}
                   disabled={isExportingCuarta}
-                  className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white shadow-lg shadow-emerald-500/30 px-6 py-2.5 text-sm font-medium transition-all duration-200 hover:shadow-xl hover:shadow-emerald-500/40 disabled:opacity-50 disabled:shadow-none"
+                  className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white shadow-lg shadow-blue-500/30 px-6 py-2.5 text-sm font-medium transition-all duration-200 hover:shadow-xl hover:shadow-blue-500/40 disabled:opacity-50 disabled:shadow-none"
                 >
                   {isExportingCuarta ? (
                     <>
@@ -695,7 +680,7 @@ export default function ReportePrograma() {
           {[
             { label: 'Semestres', desc: 'Agrupados por 1°, 2°, 3°, 4°', color: 'blue' },
             { label: 'Cursos', desc: 'Nombre de cada curso', color: 'purple' },
-            { label: 'Docentes', desc: 'Con título profesional', color: 'emerald' },
+            { label: 'Docentes', desc: 'Con título profesional', color: 'indigo' },
             { label: 'Pagos', desc: 'Horas, costo y montos', color: 'amber' },
           ].map((item) => (
             <div

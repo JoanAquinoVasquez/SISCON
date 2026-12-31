@@ -1,6 +1,7 @@
 // src/pages/Cursos/CursoForm.tsx
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
+import { Controller } from 'react-hook-form';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -13,6 +14,7 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import type { Curso } from '../../services/cursoService';
+import { OptionSelect } from '../../components/ui/option-select';
 
 interface CursoFormData {
   nombre: string;
@@ -43,6 +45,7 @@ export function CursoForm({
 }: CursoFormProps) {
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors },
     reset,
@@ -134,14 +137,13 @@ export function CursoForm({
 
             <div className="space-y-2">
               <Label htmlFor="curso-tipo">Tipo de Curso *</Label>
-              <select
-                id="curso-tipo"
-                {...register('tipo', { required: true })}
-                className="w-full h-10 px-3 rounded-md border border-input bg-background text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-              >
-                <option value="regular">Curso Regular / Normal</option>
-                <option value="dirigido">Curso Dirigido</option>
-              </select>
+              <Controller control={control} name="tipo" rules={{ required: true }} render={({ field }) => (
+                <OptionSelect id="curso-tipo" label="Tipo de curso" value={field.value}
+                  onValueChange={field.onChange} options={[
+                    { value: 'regular', label: 'Curso Regular / Normal' },
+                    { value: 'dirigido', label: 'Curso Dirigido' },
+                  ]} />
+              )} />
             </div>
           </div>
 
